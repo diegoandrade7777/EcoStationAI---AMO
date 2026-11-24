@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Application architecture
+- Keep institutional pages as public TanStack leaf routes with a shared SiteShell; operational authentication is a separate later stage so unavailable services never masquerade as connected features.
+- Keep illustrative demonstration state in memory only, separate from operational data, so exploring the flow cannot create records or EcoPoints.
+- Use the global semantic design tokens and Button variants for page styling and controls to preserve one consistent visual system.

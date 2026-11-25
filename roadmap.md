@@ -1,10 +1,9 @@
-# EcoStation AI
+# EcoStation AI — aplicação operacional
 
-- [x] Etapa 1: identidade visual, página institucional, solução, funcionamento, demonstração ilustrativa e navegação; páginas e formulário validados no computador e celular, sem simular envio.
-- [ ] Etapa 2: autenticação e dados — depende de habilitar Lovable Cloud e confirmar armazenamento de perfis antes de escrever autenticação.
-- [ ] Etapa 3: Totem Cidadão — depende da etapa 2.
-- [ ] Etapa 4: câmera e IA — depende de serviço Python/YOLOv8 e modelo real.
-- [ ] Etapa 5: regras e EcoPoints — depende de aprovação das regras oficiais.
-- [ ] Etapa 6: Gestão & ESG — depende de dados e permissões.
-- [ ] Etapa 7: telemetria — depende da conexão com sensores reais.
-- [ ] Etapa 8: relatórios e validação operacional — depende dos registros reais e fatores ambientais documentados.
+- [ ] Converter site institucional em aplicação com barra fixa: Totem, Gestão e ESG, Área dos Gestores.
+- [ ] Banco compartilhado (Lovable Cloud): cidadãos, estações, descartes, regras, telemetria, preços — aguardando ativação.
+- [ ] Totem: identificação por RA, câmera, envio ao serviço de IA, confirmação e EcoPoints.
+- [ ] Gestão e ESG: indicadores, ranking, histórico e peso por categoria a partir dos registros.
+- [ ] Área dos Gestores: login com papel, estações, telemetria (alerta 70%), cidadãos, regras, exportação.
+- [ ] Integração Python/YOLOv8 — depende do serviço e do best.pt.
+- [ ] Sensores IoT — depende dos dispositivos reais.

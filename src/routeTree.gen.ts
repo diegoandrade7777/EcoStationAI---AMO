@@ -10,115 +10,43 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as ApresentacaoRouteImport } from './routes/apresentacao'
-import { Route as ComoFuncionaRouteImport } from './routes/como-funciona'
-import { Route as DemonstracaoRouteImport } from './routes/demonstracao'
-import { Route as PlataformaRouteImport } from './routes/plataforma'
-import { Route as SolucaoRouteImport } from './routes/solucao'
-import { Route as TecnologiaRouteImport } from './routes/tecnologia'
+import { Route as ApiPublicTelemetryRouteImport } from './routes/api/public/telemetry'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApresentacaoRoute = ApresentacaoRouteImport.update({
-  id: '/apresentacao',
-  path: '/apresentacao',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ComoFuncionaRoute = ComoFuncionaRouteImport.update({
-  id: '/como-funciona',
-  path: '/como-funciona',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DemonstracaoRoute = DemonstracaoRouteImport.update({
-  id: '/demonstracao',
-  path: '/demonstracao',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PlataformaRoute = PlataformaRouteImport.update({
-  id: '/plataforma',
-  path: '/plataforma',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SolucaoRoute = SolucaoRouteImport.update({
-  id: '/solucao',
-  path: '/solucao',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TecnologiaRoute = TecnologiaRouteImport.update({
-  id: '/tecnologia',
-  path: '/tecnologia',
+const ApiPublicTelemetryRoute = ApiPublicTelemetryRouteImport.update({
+  id: '/api/public/telemetry',
+  path: '/api/public/telemetry',
   getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/apresentacao': typeof ApresentacaoRoute
-  '/como-funciona': typeof ComoFuncionaRoute
-  '/demonstracao': typeof DemonstracaoRoute
-  '/plataforma': typeof PlataformaRoute
-  '/solucao': typeof SolucaoRoute
-  '/tecnologia': typeof TecnologiaRoute
+  '/api/public/telemetry': typeof ApiPublicTelemetryRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/apresentacao': typeof ApresentacaoRoute
-  '/como-funciona': typeof ComoFuncionaRoute
-  '/demonstracao': typeof DemonstracaoRoute
-  '/plataforma': typeof PlataformaRoute
-  '/solucao': typeof SolucaoRoute
-  '/tecnologia': typeof TecnologiaRoute
+  '/api/public/telemetry': typeof ApiPublicTelemetryRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/apresentacao': typeof ApresentacaoRoute
-  '/como-funciona': typeof ComoFuncionaRoute
-  '/demonstracao': typeof DemonstracaoRoute
-  '/plataforma': typeof PlataformaRoute
-  '/solucao': typeof SolucaoRoute
-  '/tecnologia': typeof TecnologiaRoute
+  '/api/public/telemetry': typeof ApiPublicTelemetryRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths:
-    | '/'
-    | '/apresentacao'
-    | '/como-funciona'
-    | '/demonstracao'
-    | '/plataforma'
-    | '/solucao'
-    | '/tecnologia'
+  fullPaths: '/' | '/api/public/telemetry'
   fileRoutesByTo: FileRoutesByTo
-  to:
-    | '/'
-    | '/apresentacao'
-    | '/como-funciona'
-    | '/demonstracao'
-    | '/plataforma'
-    | '/solucao'
-    | '/tecnologia'
-  id:
-    | '__root__'
-    | '/'
-    | '/apresentacao'
-    | '/como-funciona'
-    | '/demonstracao'
-    | '/plataforma'
-    | '/solucao'
-    | '/tecnologia'
+  to: '/' | '/api/public/telemetry'
+  id: '__root__' | '/' | '/api/public/telemetry'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  ApresentacaoRoute: typeof ApresentacaoRoute
-  ComoFuncionaRoute: typeof ComoFuncionaRoute
-  DemonstracaoRoute: typeof DemonstracaoRoute
-  PlataformaRoute: typeof PlataformaRoute
-  SolucaoRoute: typeof SolucaoRoute
-  TecnologiaRoute: typeof TecnologiaRoute
+  ApiPublicTelemetryRoute: typeof ApiPublicTelemetryRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -130,46 +58,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/apresentacao': {
-      id: '/apresentacao'
-      path: '/apresentacao'
-      fullPath: '/apresentacao'
-      preLoaderRoute: typeof ApresentacaoRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/como-funciona': {
-      id: '/como-funciona'
-      path: '/como-funciona'
-      fullPath: '/como-funciona'
-      preLoaderRoute: typeof ComoFuncionaRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/demonstracao': {
-      id: '/demonstracao'
-      path: '/demonstracao'
-      fullPath: '/demonstracao'
-      preLoaderRoute: typeof DemonstracaoRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/plataforma': {
-      id: '/plataforma'
-      path: '/plataforma'
-      fullPath: '/plataforma'
-      preLoaderRoute: typeof PlataformaRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/solucao': {
-      id: '/solucao'
-      path: '/solucao'
-      fullPath: '/solucao'
-      preLoaderRoute: typeof SolucaoRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tecnologia': {
-      id: '/tecnologia'
-      path: '/tecnologia'
-      fullPath: '/tecnologia'
-      preLoaderRoute: typeof TecnologiaRouteImport
+    '/api/public/telemetry': {
+      id: '/api/public/telemetry'
+      path: '/api/public/telemetry'
+      fullPath: '/api/public/telemetry'
+      preLoaderRoute: typeof ApiPublicTelemetryRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -177,12 +70,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  ApresentacaoRoute: ApresentacaoRoute,
-  ComoFuncionaRoute: ComoFuncionaRoute,
-  DemonstracaoRoute: DemonstracaoRoute,
-  PlataformaRoute: PlataformaRoute,
-  SolucaoRoute: SolucaoRoute,
-  TecnologiaRoute: TecnologiaRoute,
+  ApiPublicTelemetryRoute: ApiPublicTelemetryRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

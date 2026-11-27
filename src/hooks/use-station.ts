@@ -9,7 +9,8 @@ export function useTotemStation() {
     return () => window.removeEventListener("ecostation-station", on);
   }, []);
   const update = (v: string | null) => {
-    if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY);
+    if (v) localStorage.setItem(KEY, v);
+    else localStorage.removeItem(KEY);
     window.dispatchEvent(new Event("ecostation-station"));
   };
   return [id, update] as const;

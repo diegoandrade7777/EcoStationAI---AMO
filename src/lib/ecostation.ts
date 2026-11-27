@@ -22,12 +22,26 @@ export const DEFAULT_ALERT_THRESHOLD = 70;
 export const STATION_ONLINE_WINDOW_MS = 5 * 60 * 1000;
 
 const CATEGORY_ALIASES: Record<string, Category> = {
-  plastico: "plastico", plástico: "plastico", plastic: "plastico",
-  metal: "metal", aluminio: "metal", alumínio: "metal",
-  vidro: "vidro", glass: "vidro",
-  papel: "papel", paper: "papel", papelao: "papel", papelão: "papel", cardboard: "papel",
-  organico: "organico", orgânico: "organico", organic: "organico",
-  outros: "outros", other: "outros", others: "outros", trash: "outros",
+  plastico: "plastico",
+  plástico: "plastico",
+  plastic: "plastico",
+  metal: "metal",
+  aluminio: "metal",
+  alumínio: "metal",
+  vidro: "vidro",
+  glass: "vidro",
+  papel: "papel",
+  paper: "papel",
+  papelao: "papel",
+  papelão: "papel",
+  cardboard: "papel",
+  organico: "organico",
+  orgânico: "organico",
+  organic: "organico",
+  outros: "outros",
+  other: "outros",
+  others: "outros",
+  trash: "outros",
 };
 export function normalizeCategory(value: unknown): Category | null {
   if (typeof value !== "string") return null;
@@ -85,5 +99,12 @@ export function toCsv(rows: Record<string, string | number | null>[]): string {
     const s = v == null ? "" : String(v);
     return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  return [headers.join(";"), ...rows.map((r) => headers.map((h) => esc(r[h] ?? null)).join(";"))].join("\n");
+  return [
+    headers.join(";"),
+    ...rows.map((r) => headers.map((h) => esc(r[h] ?? null)).join(";")),
+  ].join("\n");
+}
+
+export function categoryLabel(value: string): string {
+  return isCategory(value) ? CATEGORY_LABEL[value] : value;
 }

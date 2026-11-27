@@ -24,7 +24,10 @@ export const getAiStatus = createServerFn({ method: "POST" })
     const url = baseUrl();
     if (!url) return { configured: false, online: false };
     try {
-      const res = await fetch(`${url}/health`, { headers: headers(), signal: AbortSignal.timeout(4000) });
+      const res = await fetch(`${url}/health`, {
+        headers: headers(),
+        signal: AbortSignal.timeout(4000),
+      });
       return { configured: true, online: res.ok };
     } catch {
       return { configured: true, online: false };
@@ -34,7 +37,8 @@ export const getAiStatus = createServerFn({ method: "POST" })
 export const classifyWaste = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { images: string[] }) => {
-    if (!Array.isArray(input.images) || input.images.length !== 4) throw new Error("São necessárias 4 imagens");
+    if (!Array.isArray(input.images) || input.images.length !== 4)
+      throw new Error("São necessárias 4 imagens");
     for (const img of input.images) {
       if (typeof img !== "string" || !img.startsWith("data:image/") || img.length > 2_500_000)
         throw new Error("Imagem inválida");
@@ -51,13 +55,21 @@ export const classifyWaste = createServerFn({ method: "POST" })
         body: JSON.stringify({ images: data.images }),
         signal: AbortSignal.timeout(30000),
       });
-      if (!res.ok) return { ok: false, reason: `Serviço de IA respondeu com erro (${res.status}).` };
-      const body = (await res.json()) as { category?: unknown; label?: unknown; confidence?: unknown };
+      if (!res.ok)
+        return { ok: false, reason: `Serviço de IA respondeu com erro (${res.status}).` };
+      const body = (await res.json()) as {
+        category?: unknown;
+        label?: unknown;
+        confidence?: unknown;
+      };
       const category = normalizeCategory(body.category);
       const confidence = Number(body.confidence);
       if (!category || !Number.isFinite(confidence) || confidence < 0 || confidence > 1)
         return { ok: false, reason: "Resposta do serviço de IA em formato inesperado." };
-      const material = typeof body.label === "string" && body.label.trim() ? body.label.trim().slice(0, 120) : category;
+      const material =
+        typeof body.label === "string" && body.label.trim()
+          ? body.label.trim().slice(0, 120)
+          : category;
       return { ok: true, category, material, confidence };
     } catch {
       return { ok: false, reason: "Não foi possível contactar o serviço de IA." };

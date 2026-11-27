@@ -22,7 +22,14 @@ export function AppShell({ children }: { children: ReactNode }) {
     queryKey: ["station", stationId],
     enabled: !!stationId && ctx.roles.length > 0,
     refetchInterval: 30000,
-    queryFn: async () => (await supabase.from("stations").select("name,last_seen_at").eq("id", stationId!).maybeSingle()).data,
+    queryFn: async () =>
+      (
+        await supabase
+          .from("stations")
+          .select("name,last_seen_at")
+          .eq("id", stationId!)
+          .maybeSingle()
+      ).data,
   });
   const online = isStationOnline(station.data?.last_seen_at ?? null);
 
@@ -38,27 +45,49 @@ export function AppShell({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-30 border-b bg-card/95 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4">
           <Link to="/totem" className="flex items-center gap-2 font-extrabold text-forest">
-            <span className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground"><Recycle className="size-4" /></span>
-            <span className="hidden sm:inline">EcoStation <span className="text-primary">AI</span></span>
+            <span className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground">
+              <Recycle className="size-4" />
+            </span>
+            <span className="hidden sm:inline">
+              EcoStation <span className="text-primary">AI</span>
+            </span>
           </Link>
           <nav className="flex flex-1 items-center gap-1 overflow-x-auto" aria-label="Módulos">
             {modules.map((m) => (
-              <Link key={m.to} to={m.to}
+              <Link
+                key={m.to}
+                to={m.to}
                 className="flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-semibold text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-                activeProps={{ className: "bg-accent text-accent-foreground" }}>
+                activeProps={{ className: "bg-accent text-accent-foreground" }}
+              >
                 <m.icon className="size-4" /> <span className="hidden md:inline">{m.label}</span>
               </Link>
             ))}
           </nav>
-          <div className="hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold lg:flex" title="Status da estação deste totem">
-            {online ? <Wifi className="size-3.5 text-primary" /> : <WifiOff className="size-3.5 text-muted-foreground" />}
-            {!stationId ? "Nenhuma estação" : station.data ? `${station.data.name} · ${online ? "conectada" : "sem sinal"}` : "Estação…"}
+          <div
+            className="hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold lg:flex"
+            title="Status da estação deste totem"
+          >
+            {online ? (
+              <Wifi className="size-3.5 text-primary" />
+            ) : (
+              <WifiOff className="size-3.5 text-muted-foreground" />
+            )}
+            {!stationId
+              ? "Nenhuma estação"
+              : station.data
+                ? `${station.data.name} · ${online ? "conectada" : "sem sinal"}`
+                : "Estação…"}
           </div>
           <div className="hidden text-right text-xs leading-tight sm:block">
             <div className="max-w-40 truncate font-semibold">{ctx.user.email}</div>
-            <div className="text-muted-foreground">{ctx.isAdmin ? "Administrador" : ctx.roles.length ? "Operador" : "Sem permissão"}</div>
+            <div className="text-muted-foreground">
+              {ctx.isAdmin ? "Administrador" : ctx.roles.length ? "Operador" : "Sem permissão"}
+            </div>
           </div>
-          <Button variant="ghost" size="icon" aria-label="Sair" onClick={signOut}><LogOut /></Button>
+          <Button variant="ghost" size="icon" aria-label="Sair" onClick={signOut}>
+            <LogOut />
+          </Button>
         </div>
       </header>
       <main className="mx-auto max-w-7xl px-4 py-5">{children}</main>

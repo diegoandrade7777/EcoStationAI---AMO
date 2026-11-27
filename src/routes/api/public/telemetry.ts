@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- loosely typed rows from joined views and external payloads */
 import { createFileRoute } from "@tanstack/react-router";
 
 const COMPARTMENTS = ["seco", "lava_seca", "bloqueado"];
@@ -25,7 +26,12 @@ export const Route = createFileRoute("/api/public/telemetry")({
         const rows = [];
         for (const r of readings) {
           const fill = Number(r?.fill_percent);
-          if (!COMPARTMENTS.includes(r?.compartment) || !Number.isFinite(fill) || fill < 0 || fill > 100)
+          if (
+            !COMPARTMENTS.includes(r?.compartment) ||
+            !Number.isFinite(fill) ||
+            fill < 0 ||
+            fill > 100
+          )
             return Response.json({ error: "Leitura inválida" }, { status: 400 });
           rows.push({
             station_id: stationId,

@@ -14,6 +14,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedGestaoRouteImport } from './routes/_authenticated/gestao'
+import { Route as AuthenticatedGestoresRouteImport } from './routes/_authenticated/gestores'
 import { Route as AuthenticatedTotemRouteImport } from './routes/_authenticated/totem'
 import { Route as ApiPublicTelemetryRouteImport } from './routes/api/public/telemetry'
 
@@ -41,6 +42,11 @@ const AuthenticatedGestaoRoute = AuthenticatedGestaoRouteImport.update({
   path: '/gestao',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedGestoresRoute = AuthenticatedGestoresRouteImport.update({
+  id: '/gestores',
+  path: '/gestores',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedTotemRoute = AuthenticatedTotemRouteImport.update({
   id: '/totem',
   path: '/totem',
@@ -57,6 +63,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
   '/gestao': typeof AuthenticatedGestaoRoute
+  '/gestores': typeof AuthenticatedGestoresRoute
   '/totem': typeof AuthenticatedTotemRoute
   '/api/public/telemetry': typeof ApiPublicTelemetryRoute
 }
@@ -65,6 +72,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
   '/gestao': typeof AuthenticatedGestaoRoute
+  '/gestores': typeof AuthenticatedGestoresRoute
   '/totem': typeof AuthenticatedTotemRoute
   '/api/public/telemetry': typeof ApiPublicTelemetryRoute
 }
@@ -75,6 +83,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
   '/_authenticated/gestao': typeof AuthenticatedGestaoRoute
+  '/_authenticated/gestores': typeof AuthenticatedGestoresRoute
   '/_authenticated/totem': typeof AuthenticatedTotemRoute
   '/api/public/telemetry': typeof ApiPublicTelemetryRoute
 }
@@ -85,6 +94,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/reset-password'
     | '/gestao'
+    | '/gestores'
     | '/totem'
     | '/api/public/telemetry'
   fileRoutesByTo: FileRoutesByTo
@@ -93,6 +103,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/reset-password'
     | '/gestao'
+    | '/gestores'
     | '/totem'
     | '/api/public/telemetry'
   id:
@@ -102,6 +113,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/reset-password'
     | '/_authenticated/gestao'
+    | '/_authenticated/gestores'
     | '/_authenticated/totem'
     | '/api/public/telemetry'
   fileRoutesById: FileRoutesById
@@ -151,6 +163,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedGestaoRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/gestores': {
+      id: '/_authenticated/gestores'
+      path: '/gestores'
+      fullPath: '/gestores'
+      preLoaderRoute: typeof AuthenticatedGestoresRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/totem': {
       id: '/_authenticated/totem'
       path: '/totem'
@@ -170,11 +189,13 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedGestaoRoute: typeof AuthenticatedGestaoRoute
+  AuthenticatedGestoresRoute: typeof AuthenticatedGestoresRoute
   AuthenticatedTotemRoute: typeof AuthenticatedTotemRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedGestaoRoute: AuthenticatedGestaoRoute,
+  AuthenticatedGestoresRoute: AuthenticatedGestoresRoute,
   AuthenticatedTotemRoute: AuthenticatedTotemRoute,
 }
 

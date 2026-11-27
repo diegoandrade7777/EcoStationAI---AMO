@@ -21,9 +21,7 @@ function NotFoundComponent() {
       <div className="max-w-md text-center">
         <h1 className="text-7xl font-bold text-foreground">404</h1>
         <h2 className="mt-4 text-xl font-semibold text-foreground">Página não encontrada</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Esta página não existe.
-        </p>
+        <p className="mt-2 text-sm text-muted-foreground">Esta página não existe.</p>
         <div className="mt-6">
           <Link
             to="/"
@@ -50,9 +48,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
           A página não carregou
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Ocorreu um erro. Tente novamente.
-        </p>
+        <p className="mt-2 text-sm text-muted-foreground">Ocorreu um erro. Tente novamente.</p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => {

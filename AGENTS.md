@@ -30,6 +30,9 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Application architecture
-- Keep institutional pages as public TanStack leaf routes with a shared SiteShell; operational authentication is a separate later stage so unavailable services never masquerade as connected features.
-- Keep illustrative demonstration state in memory only, separate from operational data, so exploring the flow cannot create records or EcoPoints.
-- Use the global semantic design tokens and Button variants for page styling and controls to preserve one consistent visual system.
+- The app is an operational tool: three modules (Totem, Gestão e ESG, Área dos Gestores) under the `_authenticated` layout with a shared AppShell; no institutional/marketing pages.
+- All modules read one shared database; EcoPoint balances and indicators are derived via views from `discards`, never stored twice.
+- Discards are written only through the `confirm_discard` RPC so rules and points are applied server-side.
+- Waste classification only comes from the external AI service (ECOSTATION_AI_URL); telemetry only from `/api/public/telemetry` with TELEMETRY_INGEST_TOKEN — never fabricate results.
+- Guided demonstration state stays in memory only, so it can never create records or EcoPoints.
+- Use the global semantic design tokens and Button variants for styling to keep one visual system.

@@ -8,9 +8,16 @@ export const Route = createFileRoute("/_authenticated")({
   beforeLoad: async ({ location }) => {
     const { data } = await supabase.auth.getUser();
     if (!data.user) throw redirect({ to: "/auth", search: { redirect: location.href } });
-    const { data: roles } = await supabase.from("user_roles").select("role").eq("user_id", data.user.id);
+    const { data: roles } = await supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", data.user.id);
     const list = (roles ?? []).map((r) => r.role);
-    return { user: { id: data.user.id, email: data.user.email ?? "" }, roles: list, isAdmin: list.includes("admin") };
+    return {
+      user: { id: data.user.id, email: data.user.email ?? "" },
+      roles: list,
+      isAdmin: list.includes("admin"),
+    };
   },
   component: Layout,
 });

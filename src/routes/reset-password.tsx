@@ -24,8 +24,17 @@ function Reset() {
     <div className="grid min-h-screen place-items-center px-4">
       <form onSubmit={submit} className="panel w-full max-w-sm space-y-4 p-6">
         <h1 className="text-lg font-bold">Definir nova senha</h1>
-        <Input type="password" required minLength={8} value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Nova senha" />
-        <Button type="submit" className="w-full">Salvar senha</Button>
+        <Input
+          type="password"
+          required
+          minLength={8}
+          value={pw}
+          onChange={(e) => setPw(e.target.value)}
+          placeholder="Nova senha"
+        />
+        <Button type="submit" className="w-full">
+          Salvar senha
+        </Button>
       </form>
     </div>
   );

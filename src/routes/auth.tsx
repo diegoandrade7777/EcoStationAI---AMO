@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Recycle } from "lucide-react";
+import { ArrowRight, LockKeyhole, Mail, RotateCcw, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { BrandLogo } from "@/components/ecostation/brand-logo";
 import { pageHead } from "@/lib/ecostation";
 
 export const Route = createFileRoute("/auth")({
@@ -58,63 +59,106 @@ function AuthPage() {
   }
 
   return (
-    <div className="grid min-h-screen place-items-center px-4">
-      <form onSubmit={submit} className="panel w-full max-w-sm space-y-4 p-6">
-        <div className="flex items-center gap-2 font-extrabold text-forest">
-          <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground">
-            <Recycle className="size-4" />
-          </span>
-          EcoStation <span className="text-primary">AI</span>
-        </div>
-        <div>
-          <h1 className="text-lg font-bold">
-            {mode === "in" ? "Entrar" : mode === "up" ? "Criar conta da equipe" : "Recuperar senha"}
-          </h1>
-          <p className="text-xs text-muted-foreground">
-            Acesso restrito a operadores e administradores.
-          </p>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="email">E-mail</Label>
-          <Input
-            id="email"
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </div>
-        {mode !== "forgot" && (
-          <div className="space-y-1.5">
-            <Label htmlFor="pw">Senha</Label>
-            <Input
-              id="pw"
-              type="password"
-              required
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+    <div className="relative grid min-h-screen place-items-center overflow-hidden bg-background px-4 py-8">
+      <div className="pointer-events-none absolute top-0 right-0 size-80 translate-x-1/3 -translate-y-1/3 rounded-full bg-lime/10 blur-3xl" />
+      <div className="pointer-events-none absolute bottom-0 left-0 size-80 -translate-x-1/3 translate-y-1/3 rounded-full bg-tech/10 blur-3xl" />
+      <form
+        onSubmit={submit}
+        className="panel page-enter relative w-full max-w-md overflow-hidden p-0"
+      >
+        <div className="bg-forest px-7 py-6 text-center">
+          <BrandLogo className="mx-auto h-28 w-[199px]" />
+          <div className="mt-3 flex items-center justify-center gap-1.5 text-[10px] font-bold tracking-[0.16em] text-primary-foreground/60 uppercase">
+            <ShieldCheck className="size-3.5 text-lime" /> Plataforma operacional
           </div>
-        )}
-        <Button type="submit" className="w-full" disabled={busy}>
-          {mode === "in" ? "Entrar" : mode === "up" ? "Criar conta" : "Enviar link"}
-        </Button>
-        <div className="flex justify-between text-xs">
-          <button
-            type="button"
-            className="text-primary hover:underline"
-            onClick={() => setMode(mode === "up" ? "in" : "up")}
-          >
-            {mode === "up" ? "Já tenho conta" : "Criar conta"}
-          </button>
-          <button
-            type="button"
-            className="text-muted-foreground hover:underline"
-            onClick={() => setMode("forgot")}
-          >
-            Esqueci a senha
-          </button>
+        </div>
+        <div className="space-y-5 p-6 sm:p-7">
+          <div>
+            <div className="mb-1 text-[10px] font-extrabold tracking-[0.14em] text-primary uppercase">
+              Acesso da equipe
+            </div>
+            <h1 className="text-2xl font-extrabold tracking-[-0.035em] text-forest">
+              {mode === "in"
+                ? "Bem-vindo de volta"
+                : mode === "up"
+                  ? "Criar conta da equipe"
+                  : "Recuperar senha"}
+            </h1>
+            <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+              Acesso restrito a operadores e administradores da EcoStation AI.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="email" className="text-xs font-bold text-forest">
+              E-mail
+            </Label>
+            <div className="relative">
+              <Mail className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" />
+              <Input
+                id="email"
+                type="email"
+                required
+                className="pl-9"
+                placeholder="voce@empresa.com"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </div>
+          </div>
+          {mode !== "forgot" && (
+            <div className="space-y-2">
+              <Label htmlFor="pw" className="text-xs font-bold text-forest">
+                Senha
+              </Label>
+              <div className="relative">
+                <LockKeyhole className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" />
+                <Input
+                  id="pw"
+                  type="password"
+                  required
+                  minLength={8}
+                  className="pl-9"
+                  placeholder="Mínimo de 8 caracteres"
+                  autoComplete={mode === "in" ? "current-password" : "new-password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </div>
+            </div>
+          )}
+          <Button type="submit" className="w-full" disabled={busy}>
+            {busy ? (
+              <RotateCcw className="animate-spin" />
+            ) : mode === "forgot" ? (
+              <Mail />
+            ) : (
+              <ArrowRight />
+            )}
+            {busy
+              ? "Aguarde…"
+              : mode === "in"
+                ? "Entrar na plataforma"
+                : mode === "up"
+                  ? "Criar conta"
+                  : "Enviar link de recuperação"}
+          </Button>
+          <div className="flex justify-between gap-3 border-t pt-4 text-xs font-semibold">
+            <button
+              type="button"
+              className="text-primary transition-colors hover:text-forest hover:underline"
+              onClick={() => setMode(mode === "up" ? "in" : "up")}
+            >
+              {mode === "up" ? "Já tenho conta" : "Criar conta"}
+            </button>
+            <button
+              type="button"
+              className="text-muted-foreground transition-colors hover:text-forest hover:underline"
+              onClick={() => setMode("forgot")}
+            >
+              Esqueci a senha
+            </button>
+          </div>
         </div>
       </form>
     </div>

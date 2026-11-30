@@ -44,15 +44,17 @@ export function DiscardTable({ rows }: { rows: any[] }) {
         {rows.map((d) => (
           <TableRow key={d.id}>
             <TableCell className="whitespace-nowrap">{dateTime(d.created_at)}</TableCell>
-            <TableCell>{d.citizens?.name ?? "—"}</TableCell>
+            <TableCell className="font-semibold text-forest">{d.citizens?.name ?? "—"}</TableCell>
             <TableCell>{d.material}</TableCell>
-            <TableCell>{categoryLabel(d.category)}</TableCell>
-            <TableCell>{DESTINATION_LABEL[d.destination as Destination]}</TableCell>
-            <TableCell className="text-right font-semibold">{d.points}</TableCell>
             <TableCell>
-              <Badge variant={d.status === "confirmado" ? "default" : "destructive"}>
-                {d.status}
-              </Badge>
+              <Badge variant="secondary">{categoryLabel(d.category)}</Badge>
+            </TableCell>
+            <TableCell>{DESTINATION_LABEL[d.destination as Destination]}</TableCell>
+            <TableCell className="text-right font-extrabold text-primary tabular-nums">
+              {d.points}
+            </TableCell>
+            <TableCell>
+              <Badge variant={d.status === "confirmado" ? "lime" : "destructive"}>{d.status}</Badge>
             </TableCell>
           </TableRow>
         ))}

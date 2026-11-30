@@ -1,10 +1,28 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- loosely typed rows from joined views and external payloads */
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Banknote, Scale, Gauge, Award, Download, Plus, AlertTriangle } from "lucide-react";
+import {
+  Banknote,
+  Scale,
+  Gauge,
+  Award,
+  Download,
+  Plus,
+  AlertTriangle,
+  ShieldCheck,
+  Building2,
+  Activity,
+  Route as RouteIcon,
+  UsersRound,
+  ScrollText,
+  SlidersHorizontal,
+  KeyRound,
+  RadioTower,
+  CircleDollarSign,
+} from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -27,6 +45,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Kpi, Panel, Empty } from "@/components/ecostation/kpi";
+import { PageHeader } from "@/components/ecostation/page-header";
 import { DiscardTable, useStats } from "@/components/ecostation/data";
 import { listAccounts } from "@/lib/admin.functions";
 import {
@@ -73,19 +92,27 @@ function Gestores() {
   const active = c.filter((x) => (x.discard_count ?? 0) > 0).length;
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-extrabold">Painel dos gestores</h1>
-        <p className="text-sm text-muted-foreground">
-          {isAdmin ? "Administrador: acesso total." : "Operador: consulta e cadastro de cidadãos."}
-        </p>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="page-enter space-y-5">
+      <PageHeader
+        eyebrow="Administração e controle"
+        title="Área dos Gestores"
+        description="Estações, sensores, cidadãos, regras e permissões em um único centro de controle."
+        icon={ShieldCheck}
+        tone="gestores"
+        action={
+          <Badge variant={isAdmin ? "lime" : "tech"} className="gap-1.5 px-3 py-1.5">
+            {isAdmin ? <ShieldCheck className="size-3.5" /> : <UsersRound className="size-3.5" />}
+            {isAdmin ? "Acesso de administrador" : "Acesso de operador"}
+          </Badge>
+        }
+      />
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
           icon={Banknote}
           label="Valor arrecadado"
           value={revs.length ? brl(revs.reduce((a, b) => a + b, 0)) : "—"}
           hint={revs.length ? undefined : "Sem pesagem e preço configurados"}
+          tone="lime"
         />
         <Kpi
           icon={Scale}
@@ -99,51 +126,72 @@ function Gestores() {
               : "—"
           }
           hint={weights.length ? undefined : "Sem pesagem registrada"}
+          tone="green"
         />
         <Kpi
           icon={Gauge}
           label="Taxa de utilização"
           value={c.length ? `${num((active / c.length) * 100, 0)}%` : "—"}
           hint="Cidadãos cadastrados com descartes"
+          tone="tech"
         />
         <Kpi
           icon={Award}
           label="Pontos distribuídos"
           value={num(s.reduce((a, r) => a + (r.points ?? 0), 0))}
+          tone="orange"
         />
       </div>
-      <Tabs defaultValue="estacoes">
-        <TabsList className="flex h-auto flex-wrap justify-start bg-card">
-          <TabsTrigger value="estacoes">Estações</TabsTrigger>
-          <TabsTrigger value="telemetria">Telemetria</TabsTrigger>
-          <TabsTrigger value="destino">Destino e receita</TabsTrigger>
-          <TabsTrigger value="cidadaos">Cidadãos</TabsTrigger>
-          <TabsTrigger value="descartes">Descartes</TabsTrigger>
-          {isAdmin && <TabsTrigger value="regras">Regras</TabsTrigger>}
-          {isAdmin && <TabsTrigger value="permissoes">Permissões</TabsTrigger>}
+      <Tabs defaultValue="estacoes" className="space-y-2">
+        <TabsList className="flex h-auto max-w-full flex-wrap justify-start gap-1 rounded-xl border bg-card p-1.5 shadow-xs">
+          <TabsTrigger value="estacoes">
+            <Building2 /> Estações
+          </TabsTrigger>
+          <TabsTrigger value="telemetria">
+            <RadioTower /> Telemetria
+          </TabsTrigger>
+          <TabsTrigger value="destino">
+            <CircleDollarSign /> Destino e receita
+          </TabsTrigger>
+          <TabsTrigger value="cidadaos">
+            <UsersRound /> Cidadãos
+          </TabsTrigger>
+          <TabsTrigger value="descartes">
+            <ScrollText /> Descartes
+          </TabsTrigger>
+          {isAdmin && (
+            <TabsTrigger value="regras">
+              <SlidersHorizontal /> Regras
+            </TabsTrigger>
+          )}
+          {isAdmin && (
+            <TabsTrigger value="permissoes">
+              <KeyRound /> Permissões
+            </TabsTrigger>
+          )}
         </TabsList>
-        <TabsContent value="estacoes">
+        <TabsContent value="estacoes" className="mt-3">
           <Stations isAdmin={isAdmin} />
         </TabsContent>
-        <TabsContent value="telemetria">
+        <TabsContent value="telemetria" className="mt-3">
           <Telemetry isAdmin={isAdmin} />
         </TabsContent>
-        <TabsContent value="destino">
+        <TabsContent value="destino" className="mt-3">
           <Destinations rows={s} />
         </TabsContent>
-        <TabsContent value="cidadaos">
+        <TabsContent value="cidadaos" className="mt-3">
           <Citizens rows={c} isAdmin={isAdmin} />
         </TabsContent>
-        <TabsContent value="descartes">
+        <TabsContent value="descartes" className="mt-3">
           <Discards />
         </TabsContent>
         {isAdmin && (
-          <TabsContent value="regras">
+          <TabsContent value="regras" className="mt-3">
             <Rules />
           </TabsContent>
         )}
         {isAdmin && (
-          <TabsContent value="permissoes">
+          <TabsContent value="permissoes" className="mt-3">
             <Permissions />
           </TabsContent>
         )}
@@ -195,9 +243,11 @@ function Stations({ isAdmin }: { isAdmin: boolean }) {
   return (
     <Panel
       title="Ocupação das estações"
+      icon={Building2}
+      tone="green"
       action={
         isAdmin ? (
-          <form onSubmit={add} className="flex gap-2">
+          <form onSubmit={add} className="flex flex-wrap gap-2">
             <Input
               className="h-8 w-36"
               placeholder="Nome"
@@ -237,8 +287,8 @@ function Stations({ isAdmin }: { isAdmin: boolean }) {
               const reads = (latest.data ?? []).filter((r) => r.station_id === st.id);
               const max = reads.length ? Math.max(...reads.map((r) => r.fill_percent ?? 0)) : null;
               return (
-                <>
-                  <TableRow key={st.id}>
+                <Fragment key={st.id}>
+                  <TableRow>
                     <TableCell className="font-semibold">{st.name}</TableCell>
                     <TableCell>{st.location || "—"}</TableCell>
                     <TableCell className="w-44">
@@ -246,9 +296,13 @@ function Stations({ isAdmin }: { isAdmin: boolean }) {
                         <span className="text-muted-foreground">Sem leituras</span>
                       ) : (
                         <div className="flex items-center gap-2">
-                          <Progress value={max} className="h-2" />
+                          <Progress
+                            value={max}
+                            className="h-2"
+                            indicatorClassName={isAlert(max, threshold) ? "bg-warning" : ""}
+                          />
                           <span
-                            className={`text-xs font-bold ${isAlert(max, threshold) ? "text-destructive" : ""}`}
+                            className={`text-xs font-bold tabular-nums ${isAlert(max, threshold) ? "text-warning-foreground" : "text-primary"}`}
                           >
                             {num(max)}%
                           </span>
@@ -304,7 +358,7 @@ function Stations({ isAdmin }: { isAdmin: boolean }) {
                       </TableCell>
                     </TableRow>
                   )}
-                </>
+                </Fragment>
               );
             })}
           </TableBody>
@@ -354,7 +408,9 @@ function Telemetry({ isAdmin }: { isAdmin: boolean }) {
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       <Panel
-        title={`Alertas (limite ${threshold}%)`}
+        title={`Alertas de ocupação · limite ${threshold}%`}
+        icon={AlertTriangle}
+        tone="warning"
         action={
           isAdmin ? (
             <div className="flex gap-1">
@@ -377,9 +433,9 @@ function Telemetry({ isAdmin }: { isAdmin: boolean }) {
           alerts.map((a) => (
             <div
               key={a.id}
-              className="mb-2 flex items-center gap-2 rounded-md bg-destructive/10 p-2 text-sm"
+              className="mb-2 flex items-center gap-2 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm text-warning-foreground"
             >
-              <AlertTriangle className="size-4 text-destructive" />
+              <AlertTriangle className="size-4 shrink-0" />
               <span className="font-semibold">{nameOf(a.station_id)}</span> ·{" "}
               {DESTINATION_LABEL[a.compartment as Destination]} · {num(a.fill_percent ?? 0)}%
             </div>
@@ -390,7 +446,12 @@ function Telemetry({ isAdmin }: { isAdmin: boolean }) {
           telemetria.
         </p>
       </Panel>
-      <Panel title="Histórico de telemetria" className="lg:col-span-2">
+      <Panel
+        title="Histórico de telemetria"
+        icon={Activity}
+        tone="tech"
+        className="lg:col-span-2"
+      >
         {!history.data?.length ? (
           <Empty>Nenhuma leitura recebida dos sensores.</Empty>
         ) : (
@@ -410,7 +471,7 @@ function Telemetry({ isAdmin }: { isAdmin: boolean }) {
                   <TableCell>{nameOf(r.station_id)}</TableCell>
                   <TableCell>{DESTINATION_LABEL[r.compartment as Destination]}</TableCell>
                   <TableCell
-                    className={`text-right font-semibold ${isAlert(r.fill_percent, threshold) ? "text-destructive" : ""}`}
+                    className={`text-right font-bold tabular-nums ${isAlert(r.fill_percent, threshold) ? "text-warning-foreground" : "text-primary"}`}
                   >
                     {num(r.fill_percent)}%
                   </TableCell>
@@ -428,7 +489,7 @@ function Destinations({ rows }: { rows: any[] }) {
   const sum = (k: string) => rows.reduce((a, r) => a + (r[k] ?? 0), 0);
   return (
     <div className="grid gap-4 lg:grid-cols-3">
-      <Panel title="Destino dos resíduos">
+      <Panel title="Destino dos resíduos" icon={RouteIcon} tone="tech">
         {[
           ["seco_count", "seco"],
           ["lava_seca_count", "lava_seca"],
@@ -440,7 +501,12 @@ function Destinations({ rows }: { rows: any[] }) {
           </div>
         ))}
       </Panel>
-      <Panel title="Receita por material" className="lg:col-span-2">
+      <Panel
+        title="Receita por material"
+        icon={CircleDollarSign}
+        tone="green"
+        className="lg:col-span-2"
+      >
         <Table>
           <TableHeader>
             <TableRow>
@@ -505,6 +571,8 @@ function Citizens({ rows, isAdmin }: { rows: any[]; isAdmin: boolean }) {
   return (
     <Panel
       title="Cidadãos cadastrados"
+      icon={UsersRound}
+      tone="lime"
       action={
         <form onSubmit={add} className="flex gap-2">
           <Input
@@ -603,6 +671,8 @@ function Discards() {
   return (
     <Panel
       title="Consulta de descartes"
+      icon={ScrollText}
+      tone="default"
       action={
         <Button size="sm" variant="outline" disabled={!q.data?.length} onClick={exportCsv}>
           <Download /> Exportar CSV
@@ -637,7 +707,7 @@ function Rules() {
     }
   }
   return (
-    <Panel title="Regras de pontuação e destino">
+    <Panel title="Regras de pontuação e destino" icon={SlidersHorizontal} tone="green">
       <Table>
         <TableHeader>
           <TableRow>
@@ -729,7 +799,7 @@ function Permissions() {
     else qc.invalidateQueries({ queryKey: ["accounts"] });
   }
   return (
-    <Panel title="Contas da equipe e permissões">
+    <Panel title="Contas da equipe e permissões" icon={KeyRound} tone="lime">
       {q.isError ? (
         <Empty>Não foi possível carregar as contas.</Empty>
       ) : !q.data?.length ? (

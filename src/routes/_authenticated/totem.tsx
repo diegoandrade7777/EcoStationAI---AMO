@@ -13,6 +13,10 @@ import {
   XCircle,
   Loader2,
   Cpu,
+  ScanSearch,
+  Award,
+  MapPin,
+  Leaf,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -26,6 +30,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Panel } from "@/components/ecostation/kpi";
+import { PageHeader } from "@/components/ecostation/page-header";
 import { DemoGuide } from "@/components/ecostation/demo-guide";
 import { useTotemStation } from "@/hooks/use-station";
 import { classifyWaste, getAiStatus, type Classification } from "@/lib/ai.functions";
@@ -187,66 +192,74 @@ function Totem() {
     !!stream && !!citizen && citizen.status === "ativo" && !!ai.data?.online && !scanning;
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-extrabold">Totem · descarte orientado</h1>
-          <p className="text-sm text-muted-foreground">
-            Identifique o cidadão, escaneie o resíduo e confirme o descarte.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-muted-foreground">Estação deste totem</span>
-          <Select value={stationId ?? ""} onValueChange={(v) => setStationId(v || null)}>
-            <SelectTrigger className="h-9 w-52 bg-card">
-              <SelectValue
-                placeholder={stations.data?.length ? "Selecionar" : "Nenhuma cadastrada"}
-              />
-            </SelectTrigger>
-            <SelectContent>
-              {stations.data?.map((s) => (
-                <SelectItem key={s.id} value={s.id}>
-                  {s.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)]">
-        <Panel title="1 · Identificação">
-          <form onSubmit={identify} className="space-y-2">
-            <label className="text-xs font-semibold text-muted-foreground" htmlFor="ra">
-              ID ou RA
-            </label>
-            <div className="flex gap-2">
-              <Input
-                id="ra"
-                value={ra}
-                onChange={(e) => setRa(e.target.value)}
-                placeholder="Ex.: 2024001"
-                required
-              />
-              <Button type="submit">
-                <UserCheck /> Identificar
-              </Button>
+    <div className="page-enter space-y-5">
+      <PageHeader
+        eyebrow="Operação da estação"
+        title="Totem de reciclagem"
+        description="Identifique, escaneie e confirme cada descarte em um fluxo guiado."
+        icon={ScanLine}
+        tone="totem"
+        action={
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 rounded-xl border bg-card p-2.5 shadow-xs sm:flex sm:items-center">
+            <div className="min-w-0">
+              <label className="mb-1 block text-[10px] font-extrabold tracking-wide text-muted-foreground uppercase">
+                Estação deste totem
+              </label>
+              <Select value={stationId ?? ""} onValueChange={(v) => setStationId(v || null)}>
+                <SelectTrigger className="h-9 w-full min-w-0 bg-card sm:w-52">
+                  <SelectValue
+                    placeholder={stations.data?.length ? "Selecionar estação" : "Nenhuma cadastrada"}
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {stations.data?.map((s) => (
+                    <SelectItem key={s.id} value={s.id}>
+                      {s.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
+            <Badge variant={ai.data?.online ? "tech" : "outline"} className="mb-2 gap-1.5">
+              <Cpu className="size-3.5" /> {aiLabel}
+            </Badge>
+          </div>
+        }
+      />
+
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(240px,0.85fr)_minmax(400px,1.65fr)_minmax(270px,1fr)]">
+        <Panel title="1 · Identificação" icon={UserCheck} tone="green">
+          <form onSubmit={identify} className="space-y-2.5">
+            <label className="text-xs font-bold text-forest" htmlFor="ra">
+              ID ou RA do cidadão
+            </label>
+            <Input
+              id="ra"
+              value={ra}
+              onChange={(e) => setRa(e.target.value)}
+              placeholder="Ex.: 2024001"
+              className="font-mono tracking-wide"
+              required
+            />
+            <Button type="submit" className="w-full">
+              <UserCheck /> Identificar cidadão
+            </Button>
           </form>
           {notFound && (
-            <div className="mt-3 space-y-2 rounded-lg border border-dashed p-3">
-              <p className="text-xs text-muted-foreground">
-                RA não cadastrado. Cadastre o cidadão:
+            <div className="mt-4 space-y-2.5 rounded-xl border border-dashed border-primary/30 bg-secondary/45 p-3">
+              <p className="text-xs font-semibold text-secondary-foreground">
+                RA não cadastrado. Informe o nome para cadastrar:
               </p>
               <Input
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="Nome completo"
+                aria-label="Nome completo do cidadão"
               />
               <Button
                 size="sm"
                 variant="secondary"
-                className="w-full"
+                className="w-full border border-primary/15"
                 disabled={newName.trim().length < 2}
                 onClick={register}
               >
@@ -255,127 +268,194 @@ function Totem() {
             </div>
           )}
           {citizen && (
-            <div className="mt-3 rounded-lg bg-accent p-3">
-              <div className="text-sm font-bold">{citizen.name}</div>
-              <div className="text-xs text-muted-foreground">RA {maskRa(citizen.ra)}</div>
-              <div className="mt-2 flex items-center justify-between">
+            <div className="mt-4 overflow-hidden rounded-xl border border-primary/15 bg-secondary/60">
+              <div className="flex items-center gap-3 p-3.5">
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-sm font-extrabold text-primary-foreground uppercase">
+                  {citizen.name.charAt(0)}
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-extrabold text-forest">{citizen.name}</div>
+                  <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                    RA {maskRa(citizen.ra)}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center justify-between gap-2 border-t border-primary/10 bg-card/55 px-3.5 py-3">
                 <Badge variant={citizen.status === "ativo" ? "default" : "destructive"}>
                   {citizen.status}
                 </Badge>
-                <span className="text-sm font-extrabold text-forest">
-                  {citizen.points} EcoPoints
+                <span className="text-right text-sm font-extrabold text-primary tabular-nums">
+                  {citizen.points} <span className="text-[10px] text-forest">EcoPoints</span>
                 </span>
               </div>
             </div>
           )}
-          <p className="mt-3 text-[11px] text-muted-foreground">
+          <div className="mt-4 flex gap-2 rounded-lg bg-muted/60 p-3 text-[11px] leading-relaxed text-muted-foreground">
+            <UserCheck className="mt-0.5 size-3.5 shrink-0" />
             Biometria facial não está habilitada: exige integração real, consentimento e proteção de
             dados.
-          </p>
+          </div>
         </Panel>
 
         <Panel
           title="2 · Triagem óptica"
+          icon={Camera}
+          tone="tech"
           action={
-            <span className="flex items-center gap-1 text-xs font-semibold">
-              <Cpu
-                className={`size-3.5 ${ai.data?.online ? "text-primary" : "text-muted-foreground"}`}
+            <Badge variant="outline" className="gap-1.5 border-tech/20 text-tech">
+              <span
+                className={`size-1.5 rounded-full ${ai.data?.online ? "bg-tech" : "bg-muted-foreground"}`}
               />
               {aiLabel}
-            </span>
+            </Badge>
           }
         >
-          <div className="relative aspect-video overflow-hidden rounded-lg bg-camera text-camera-foreground">
+          <div className="relative aspect-video overflow-hidden rounded-xl border border-camera/20 bg-camera text-camera-foreground shadow-inner">
             {stream ? (
               <video ref={videoRef} autoPlay playsInline muted className="size-full object-cover" />
             ) : (
-              <div className="grid size-full place-items-center text-center text-sm">
+              <div className="grid size-full place-items-center p-6 text-center text-sm">
                 <div>
-                  <CameraOff className="mx-auto mb-2 size-8 opacity-70" />
-                  Câmera desligada
-                  <br />
-                  <Button size="sm" variant="secondary" className="mt-3" onClick={startCamera}>
+                  <span className="mx-auto mb-4 grid size-16 place-items-center rounded-2xl border border-camera-foreground/15 bg-camera-foreground/5">
+                    <CameraOff className="size-7 opacity-75" />
+                  </span>
+                  <div className="font-bold">Câmera desligada</div>
+                  <p className="mt-1 text-xs text-camera-foreground/60">
+                    Ative a câmera para apresentar o resíduo.
+                  </p>
+                  <Button size="sm" variant="hero" className="mt-4" onClick={startCamera}>
                     <Camera /> Ativar câmera
                   </Button>
                 </div>
               </div>
             )}
+            {stream && !scanning && (
+              <>
+                <span className="pointer-events-none absolute top-4 left-4 size-7 border-t-2 border-l-2 border-lime/80" />
+                <span className="pointer-events-none absolute top-4 right-4 size-7 border-t-2 border-r-2 border-lime/80" />
+                <span className="pointer-events-none absolute bottom-4 left-4 size-7 border-b-2 border-l-2 border-lime/80" />
+                <span className="pointer-events-none absolute right-4 bottom-4 size-7 border-r-2 border-b-2 border-lime/80" />
+              </>
+            )}
             {scanning && (
-              <div className="absolute inset-0 grid place-items-center bg-camera/60">
-                <Loader2 className="size-8 animate-spin" />
+              <div className="absolute inset-0 grid place-items-center overflow-hidden bg-camera/65 backdrop-blur-[2px]">
+                <span className="scan-beam absolute h-0.5 w-4/5 bg-lime shadow-[0_0_18px_var(--lime)]" />
+                <div className="flex flex-col items-center gap-3 font-bold">
+                  <Loader2 className="size-8 animate-spin text-lime" />
+                  Analisando 4 capturas…
+                </div>
               </div>
             )}
           </div>
           {shots.length > 0 && (
-            <div className="mt-2 grid grid-cols-4 gap-2">
+            <div className="mt-3 grid grid-cols-4 gap-2">
               {shots.map((s, i) => (
-                <img
-                  key={i}
-                  src={s}
-                  alt={`Captura ${i + 1}`}
-                  className="aspect-video rounded object-cover"
-                />
+                <div key={i} className="relative overflow-hidden rounded-lg border bg-camera">
+                  <img src={s} alt={`Captura ${i + 1}`} className="aspect-video object-cover" />
+                  <span className="absolute right-1 bottom-1 grid size-4 place-items-center rounded bg-camera/80 text-[9px] font-bold text-camera-foreground">
+                    {i + 1}
+                  </span>
+                </div>
               ))}
             </div>
           )}
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button onClick={scan} disabled={!canScan}>
-              <ScanLine /> Escanear resíduo
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button variant="hero" onClick={scan} disabled={!canScan}>
+              <ScanLine /> {scanning ? "Escaneando…" : "Escanear resíduo"}
             </Button>
             <Button variant="outline" onClick={() => setDemo(true)}>
               <PlayCircle /> Demonstração guiada
             </Button>
           </div>
           {!citizen && (
-            <p className="mt-2 text-xs text-muted-foreground">
+            <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span className="size-1.5 rounded-full bg-warning" />
               Identifique o cidadão antes de escanear.
             </p>
           )}
           {citizen && !ai.data?.online && (
-            <p className="mt-2 text-xs text-muted-foreground">
+            <p className="mt-3 rounded-lg bg-tech-soft p-2.5 text-xs leading-relaxed text-tech">
               O escaneamento fica disponível quando o serviço de IA (YOLOv8) estiver conectado.
             </p>
           )}
-          {scanError && <p className="mt-2 text-sm text-destructive">{scanError}</p>}
+          {scanError && (
+            <p className="mt-3 rounded-lg bg-destructive/10 p-2.5 text-sm text-destructive">
+              {scanError}
+            </p>
+          )}
         </Panel>
 
-        <Panel title="3 · Resultado e EcoPoints">
+        <Panel title="3 · Resultado e EcoPoints" icon={Award} tone="lime">
           {!result ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              Aguardando classificação do resíduo.
-            </p>
+            <div className="grid min-h-64 place-items-center rounded-xl border border-dashed bg-muted/30 p-6 text-center">
+              <div>
+                <span className="mx-auto mb-3 grid size-14 place-items-center rounded-2xl bg-lime/15 text-forest">
+                  <ScanSearch className="size-7" />
+                </span>
+                <div className="text-sm font-extrabold text-forest">Aguardando classificação</div>
+                <p className="mx-auto mt-1 max-w-48 text-xs leading-relaxed text-muted-foreground">
+                  O material, o destino e os pontos aparecerão após a análise.
+                </p>
+              </div>
+            </div>
           ) : (
-            <div className="space-y-3 text-sm">
-              <Row k="Material" v={result.material} />
-              <Row k="Categoria" v={CATEGORY_LABEL[result.category]} />
-              <Row k="Confiança do modelo" v={`${(result.confidence * 100).toFixed(1)}%`} />
-              <Row
-                k="Destino recomendado"
-                v={
-                  ruleReady
-                    ? DESTINATION_LABEL[rule!.destination as Destination]
-                    : "Regra não configurada"
-                }
-              />
-              <Row
-                k="Pontuação"
-                v={ruleReady ? `${rule!.destination === "bloqueado" ? 0 : rule!.points} pts` : "—"}
-              />
-              <Row
-                k="Status"
-                v={
-                  ruleReady
-                    ? rule!.destination === "bloqueado"
-                      ? "Bloqueado"
-                      : "Aguardando confirmação"
-                    : "Não pode ser registrado"
-                }
-              />
-              <div className="flex gap-2 pt-1">
-                <Button className="flex-1" disabled={!ruleReady || saving} onClick={confirm}>
-                  <CheckCircle2 /> Confirmar descarte
+            <div className="space-y-4 text-sm">
+              <div className="rounded-xl bg-forest p-4 text-primary-foreground">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-bold tracking-widest text-primary-foreground/60 uppercase">
+                      Material identificado
+                    </div>
+                    <div className="mt-1 truncate text-lg font-extrabold">{result.material}</div>
+                    <Badge variant="lime" className="mt-2">
+                      {CATEGORY_LABEL[result.category]}
+                    </Badge>
+                  </div>
+                  <Leaf className="size-6 shrink-0 text-lime" />
+                </div>
+                <div className="mt-4 border-t border-primary-foreground/15 pt-3">
+                  <div className="text-[10px] font-bold tracking-widest text-primary-foreground/60 uppercase">
+                    Pontuação configurada
+                  </div>
+                  <div className="mt-0.5 text-2xl font-extrabold text-lime">
+                    {ruleReady
+                      ? `${rule!.destination === "bloqueado" ? 0 : rule!.points} pts`
+                      : "—"}
+                  </div>
+                </div>
+              </div>
+              <div className="space-y-0.5">
+                <Row
+                  icon={Cpu}
+                  k="Confiança do modelo"
+                  v={`${(result.confidence * 100).toFixed(1)}%`}
+                />
+                <Row
+                  icon={MapPin}
+                  k="Destino recomendado"
+                  v={
+                    ruleReady
+                      ? DESTINATION_LABEL[rule!.destination as Destination]
+                      : "Regra não configurada"
+                  }
+                />
+                <Row
+                  icon={CheckCircle2}
+                  k="Status"
+                  v={
+                    ruleReady
+                      ? rule!.destination === "bloqueado"
+                        ? "Bloqueado"
+                        : "Aguardando confirmação"
+                      : "Não pode ser registrado"
+                  }
+                />
+              </div>
+              <div className="grid gap-2 pt-1">
+                <Button className="w-full" disabled={!ruleReady || saving} onClick={confirm}>
+                  <CheckCircle2 /> {saving ? "Registrando…" : "Confirmar descarte"}
                 </Button>
-                <Button variant="outline" onClick={cancel}>
+                <Button variant="outline" className="w-full" onClick={cancel}>
                   <XCircle /> Cancelar
                 </Button>
               </div>
@@ -387,11 +467,13 @@ function Totem() {
     </div>
   );
 }
-function Row({ k, v }: { k: string; v: string }) {
+function Row({ k, v, icon: Icon }: { k: string; v: string; icon: typeof Cpu }) {
   return (
-    <div className="flex justify-between gap-3 border-b pb-2 last:border-0">
-      <span className="text-muted-foreground">{k}</span>
-      <span className="text-right font-semibold">{v}</span>
+    <div className="flex items-center justify-between gap-3 border-b py-2.5 last:border-0">
+      <span className="flex items-center gap-2 text-xs text-muted-foreground">
+        <Icon className="size-3.5 shrink-0" /> {k}
+      </span>
+      <span className="text-right text-xs font-bold text-forest">{v}</span>
     </div>
   );
 }

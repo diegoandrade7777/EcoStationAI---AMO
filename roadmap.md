@@ -7,4 +7,4 @@
 - [x] Área dos Gestores: login com papel, estações, telemetria (alerta 70%), cidadãos, regras, exportação.
 - [ ] Integração Python/YOLOv8 — depende do serviço e do best.pt.
 - [ ] Sensores IoT — depende dos dispositivos reais.
-- [ ] Reformulação visual completa com a logo e paleta oficiais, sem alterar regras, dados ou integrações.
+- [x] Reformulação visual completa com a logo e paleta oficiais, sem alterar regras, dados ou integrações.

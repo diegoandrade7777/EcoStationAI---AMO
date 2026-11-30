@@ -14,6 +14,42 @@ export type Database = {
   }
   public: {
     Tables: {
+      activity_log: {
+        Row: {
+          action: string
+          actor_email: string | null
+          actor_id: string | null
+          after_data: Json | null
+          before_data: Json | null
+          created_at: string
+          id: string
+          record_id: string | null
+          table_name: string
+        }
+        Insert: {
+          action: string
+          actor_email?: string | null
+          actor_id?: string | null
+          after_data?: Json | null
+          before_data?: Json | null
+          created_at?: string
+          id?: string
+          record_id?: string | null
+          table_name: string
+        }
+        Update: {
+          action?: string
+          actor_email?: string | null
+          actor_id?: string | null
+          after_data?: Json | null
+          before_data?: Json | null
+          created_at?: string
+          id?: string
+          record_id?: string | null
+          table_name?: string
+        }
+        Relationships: []
+      }
       app_settings: {
         Row: {
           alert_threshold: number
@@ -123,8 +159,56 @@ export type Database = {
           },
         ]
       }
+      equipment: {
+        Row: {
+          created_at: string
+          id: string
+          identifier: string
+          last_maintenance: string | null
+          name: string
+          next_maintenance: string | null
+          notes: string
+          station_id: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          identifier?: string
+          last_maintenance?: string | null
+          name: string
+          next_maintenance?: string | null
+          notes?: string
+          station_id: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          identifier?: string
+          last_maintenance?: string | null
+          name?: string
+          next_maintenance?: string | null
+          notes?: string
+          station_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "equipment_station_id_fkey"
+            columns: ["station_id"]
+            isOneToOne: false
+            referencedRelation: "stations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       material_rules: {
         Row: {
+          active: boolean
           category: string
           destination: string | null
           points: number | null
@@ -132,6 +216,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          active?: boolean
           category: string
           destination?: string | null
           points?: number | null
@@ -139,6 +224,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          active?: boolean
           category?: string
           destination?: string | null
           points?: number | null
@@ -149,27 +235,42 @@ export type Database = {
       }
       stations: {
         Row: {
+          address: string
           created_at: string
+          description: string
           id: string
           last_seen_at: string | null
+          latitude: number | null
           location: string
+          longitude: number | null
           name: string
+          responsible: string
           status: string
         }
         Insert: {
+          address?: string
           created_at?: string
+          description?: string
           id?: string
           last_seen_at?: string | null
+          latitude?: number | null
           location?: string
+          longitude?: number | null
           name: string
+          responsible?: string
           status?: string
         }
         Update: {
+          address?: string
           created_at?: string
+          description?: string
           id?: string
           last_seen_at?: string | null
+          latitude?: number | null
           location?: string
+          longitude?: number | null
           name?: string
+          responsible?: string
           status?: string
         }
         Relationships: []

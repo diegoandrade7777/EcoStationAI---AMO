@@ -108,3 +108,100 @@ export function toCsv(rows: Record<string, string | number | null>[]): string {
 export function categoryLabel(value: string): string {
   return isCategory(value) ? CATEGORY_LABEL[value] : value;
 }
+
+export const STATION_STATUS = ["ativa", "inativa", "manutencao"] as const;
+export type StationStatus = (typeof STATION_STATUS)[number];
+export const STATION_STATUS_LABEL: Record<string, string> = {
+  ativa: "Ativa",
+  inativa: "Inativa",
+  manutencao: "Manutenção",
+};
+
+export const EQUIPMENT_STATUS = ["operacional", "manutencao", "defeito", "inativo"] as const;
+export type EquipmentStatus = (typeof EQUIPMENT_STATUS)[number];
+export const EQUIPMENT_STATUS_LABEL: Record<string, string> = {
+  operacional: "Operacional",
+  manutencao: "Em manutenção",
+  defeito: "Com defeito",
+  inativo: "Inativo",
+};
+
+/** Days ahead in which an upcoming maintenance already raises an alert. */
+export const MAINTENANCE_WARNING_DAYS = 7;
+
+/** An equipment needs attention when broken, in maintenance, or its next maintenance is due within the warning window. */
+export function maintenanceAlert(
+  status: string,
+  nextMaintenance: string | null,
+  now = new Date(),
+): "defeito" | "manutencao" | "vencida" | "proxima" | null {
+  if (status === "defeito") return "defeito";
+  if (status === "manutencao") return "manutencao";
+  if (status === "inativo" || !nextMaintenance) return null;
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const [y, m, d] = nextMaintenance.split("-").map(Number);
+  const due = new Date(y ?? 0, (m ?? 1) - 1, d ?? 1).getTime();
+  const days = Math.round((due - today) / 86400000);
+  if (days < 0) return "vencida";
+  if (days <= MAINTENANCE_WARNING_DAYS) return "proxima";
+  return null;
+}
+
+export const PERIODS = ["hoje", "7d", "30d", "90d", "ano", "custom"] as const;
+export type Period = (typeof PERIODS)[number];
+export const PERIOD_LABEL: Record<Period, string> = {
+  hoje: "Hoje",
+  "7d": "Últimos 7 dias",
+  "30d": "Últimos 30 dias",
+  "90d": "Últimos 90 dias",
+  ano: "Este ano",
+  custom: "Período personalizado",
+};
+
+/** Inclusive start / exclusive end for a period filter. Custom dates are YYYY-MM-DD. */
+export function periodRange(
+  period: Period,
+  now = new Date(),
+  from?: string,
+  to?: string,
+): { start: Date; end: Date } {
+  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const today = startOfDay(now);
+  const end = new Date(today.getTime() + 86400000);
+  const back = (days: number) => new Date(today.getTime() - (days - 1) * 86400000);
+  switch (period) {
+    case "hoje":
+      return { start: today, end };
+    case "7d":
+      return { start: back(7), end };
+    case "30d":
+      return { start: back(30), end };
+    case "90d":
+      return { start: back(90), end };
+    case "ano":
+      return { start: new Date(now.getFullYear(), 0, 1), end };
+    case "custom": {
+      const parse = (s: string | undefined, fb: Date) => {
+        if (!s) return fb;
+        const [y, m, d] = s.split("-").map(Number);
+        return new Date(y ?? 0, (m ?? 1) - 1, d ?? 1);
+      };
+      const s = parse(from, back(30));
+      const e = parse(to, today);
+      return { start: s, end: new Date(e.getTime() + 86400000) };
+    }
+  }
+}
+
+/** The same-length window immediately before the given one, for period comparison. */
+export function previousRange(r: { start: Date; end: Date }) {
+  const len = r.end.getTime() - r.start.getTime();
+  return { start: new Date(r.start.getTime() - len), end: r.start };
+}
+
+export function validCoords(lat: number | null, lng: number | null): boolean {
+  return lat != null && lng != null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+}
+
+export const dateOnly = (iso: string | null) =>
+  iso ? new Date(iso.length === 10 ? iso + "T12:00:00" : iso).toLocaleDateString("pt-BR") : "—";

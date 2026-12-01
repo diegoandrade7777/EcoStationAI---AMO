@@ -62,12 +62,22 @@ function externalHeaders() {
   return h;
 }
 
-function parseJsonResult(rawText: string): Classification {
+function extractJsonObject(rawText: string): string {
   const cleaned = rawText
     .trim()
     .replace(/^```(?:json)?\s*/i, "")
     .replace(/\s*```$/i, "")
     .trim();
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start !== -1 && end !== -1 && end > start) {
+    return cleaned.slice(start, end + 1);
+  }
+  return cleaned;
+}
+
+function parseJsonResult(rawText: string): Classification {
+  const jsonCandidate = extractJsonObject(rawText);
 
   let parsed: {
     detected?: unknown;
@@ -79,7 +89,7 @@ function parseJsonResult(rawText: string): Classification {
     reason?: unknown;
   };
   try {
-    parsed = JSON.parse(cleaned) as typeof parsed;
+    parsed = JSON.parse(jsonCandidate) as typeof parsed;
   } catch {
     return { ok: false, reason: "Resposta do serviço de IA em formato inesperado." };
   }
@@ -95,8 +105,13 @@ function parseJsonResult(rawText: string): Classification {
   }
 
   const baseCategory = normalizeCategory(parsed.base_category ?? parsed.category);
-  const confidence = Number(parsed.confidence);
-  if (!baseCategory || !Number.isFinite(confidence) || confidence < 0 || confidence > 1) {
+  const rawConfidence = Number(parsed.confidence);
+  const confidence =
+    Number.isFinite(rawConfidence) && rawConfidence >= 0 && rawConfidence <= 1
+      ? rawConfidence
+      : 0.85;
+
+  if (!baseCategory) {
     return { ok: false, reason: "Resposta do serviço de IA em formato inesperado." };
   }
 
@@ -154,7 +169,7 @@ async function classifyWithGeminiFast(
           ],
           generationConfig: {
             temperature: 0.1,
-            maxOutputTokens: 160,
+            maxOutputTokens: 200,
             responseMimeType: "application/json",
           },
         }),
@@ -286,7 +301,7 @@ export const classifyWaste = createServerFn({ method: "POST" })
           body: JSON.stringify({
             model: "google/gemini-3.8-flash",
             temperature: 0.1,
-            max_tokens: 160,
+            max_tokens: 200,
             messages: [
               { role: "system", content: SYSTEM_PROMPT },
               {

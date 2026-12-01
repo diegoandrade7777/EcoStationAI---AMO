@@ -11,7 +11,6 @@ const GEMINI_MODELS = [
   "gemini-3.8-flash",
   "gemini-3-flash",
   "gemini-3-flash-preview",
-  "gemini-2.5-flash",
 ] as const;
 
 let cachedWorkingModel: string | null = null;
@@ -285,7 +284,7 @@ export const classifyWaste = createServerFn({ method: "POST" })
             authorization: `Bearer ${lovableKey}`,
           },
           body: JSON.stringify({
-            model: "google/gemini-2.5-flash",
+            model: "google/gemini-3.8-flash",
             temperature: 0.1,
             max_tokens: 160,
             messages: [

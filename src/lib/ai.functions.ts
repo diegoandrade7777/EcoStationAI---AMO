@@ -7,9 +7,8 @@ export type Classification =
   | { ok: true; category: Category; material: string; confidence: number }
   | { ok: false; reason: string };
 
+const GEMINI_MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash"] as const;
 const LOVABLE_GATEWAY_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
-const GEMINI_API_URL =
-  "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
 
 const WASHABLE_CATEGORIES: ReadonlySet<Category> = new Set([
   "plastico",
@@ -38,14 +37,20 @@ const SYSTEM_PROMPT = [
   '{"detected": false, "reason": "Nenhum resíduo visível na câmera. Posicione o item diante da lente."}',
 ].join("\n");
 
+function cleanSecret(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const cleaned = raw.trim().replace(/^["']+|["']+$/g, "").trim();
+  return cleaned.length > 0 ? cleaned : null;
+}
+
 function externalUrl() {
-  const url = process.env["ECOSTATION_AI_URL"];
+  const url = cleanSecret(process.env["ECOSTATION_AI_URL"]);
   return url ? url.replace(/\/+$/, "") : null;
 }
 
 function externalHeaders() {
   const h: Record<string, string> = { "content-type": "application/json" };
-  const key = process.env["ECOSTATION_AI_KEY"];
+  const key = cleanSecret(process.env["ECOSTATION_AI_KEY"]);
   if (key) h["authorization"] = `Bearer ${key}`;
   return h;
 }
@@ -116,55 +121,64 @@ async function classifyWithGeminiFast(
     return { ok: false, reason: "Formato de imagem inválido." };
   }
 
-  const body = JSON.stringify({
-    systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-    contents: [
-      {
-        role: "user",
-        parts: [{ text: "Classifique o resíduo e avalie o dirty_score." }, ...parts],
-      },
-    ],
-    generationConfig: {
+  let lastError = "Falha de conexão com a API Gemini.";
+
+  for (const model of GEMINI_MODELS) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+    const generationConfig: Record<string, unknown> = {
       temperature: 0.1,
       maxOutputTokens: 160,
       responseMimeType: "application/json",
-      thinkingConfig: { thinkingBudget: 0 },
-    },
-  });
+    };
+    if (model === "gemini-2.5-flash") {
+      generationConfig["thinkingConfig"] = { thinkingBudget: 0 };
+    }
 
-  let lastError = "Falha de conexão com a API Gemini.";
-
-  for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      const res = await fetch(GEMINI_API_URL, {
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: {
           "content-type": "application/json",
           "x-goog-api-key": geminiKey,
         },
-        body,
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          contents: [
+            {
+              role: "user",
+              parts: [{ text: "Classifique o resíduo e avalie o dirty_score." }, ...parts],
+            },
+          ],
+          generationConfig,
+        }),
         signal: AbortSignal.timeout(12000),
       });
 
-      if (res.status === 429) {
-        return {
-          ok: false,
-          reason: "Limite gratuito por minuto da API Gemini atingido. Aguarde 10 segundos.",
-        };
-      }
-      if (res.status === 400 || res.status === 403) {
-        return { ok: false, reason: "Chave GEMINI_API_KEY inválida ou bloqueada." };
-      }
+      const raw = await res.text();
       if (!res.ok) {
-        lastError = `API Gemini respondeu com status ${res.status}.`;
-        if (attempt < 2 && res.status >= 500) {
-          await new Promise((r) => setTimeout(r, 400));
+        let apiMsg = "";
+        try {
+          const errJson = JSON.parse(raw) as { error?: { message?: string } };
+          apiMsg = errJson.error?.message ?? "";
+        } catch {
+          apiMsg = raw.slice(0, 120);
+        }
+
+        if (res.status === 400 || res.status === 403) {
+          return {
+            ok: false,
+            reason: `Chave GEMINI_API_KEY recusada (${res.status}): ${apiMsg || "verifique a chave nas Secrets."}`,
+          };
+        }
+        if (res.status === 429) {
+          lastError = "Limite gratuito por minuto atingido (429). Aguarde 10 segundos.";
           continue;
         }
-        return { ok: false, reason: lastError };
+        lastError = `Erro ${res.status} (${model}): ${apiMsg || "falha na resposta."}`;
+        continue;
       }
 
-      const json = (await res.json()) as {
+      const json = JSON.parse(raw) as {
         candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
       };
       const text = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
@@ -172,12 +186,8 @@ async function classifyWithGeminiFast(
     } catch (err) {
       const isTimeout = err instanceof Error && err.name === "TimeoutError";
       lastError = isTimeout
-        ? "Tempo limite excedido ao aguardar a API Gemini. Tente novamente."
-        : "Falha temporária de conexão com a API Gemini.";
-      if (attempt < 2) {
-        await new Promise((r) => setTimeout(r, 400));
-        continue;
-      }
+        ? `Tempo limite excedido (${model}). Tente novamente.`
+        : `Falha de rede ao acessar ${model}: ${err instanceof Error ? err.message : "erro desconhecido"}`;
     }
   }
 
@@ -199,7 +209,7 @@ export const getAiStatus = createServerFn({ method: "POST" })
         return { configured: true, online: false };
       }
     }
-    if (process.env["GEMINI_API_KEY"] || process.env["LOVABLE_API_KEY"]) {
+    if (cleanSecret(process.env["GEMINI_API_KEY"]) || cleanSecret(process.env["LOVABLE_API_KEY"])) {
       return { configured: true, online: true };
     }
     return { configured: false, online: false };
@@ -247,12 +257,12 @@ export const classifyWaste = createServerFn({ method: "POST" })
       }
     }
 
-    const geminiKey = process.env["GEMINI_API_KEY"]?.trim();
+    const geminiKey = cleanSecret(process.env["GEMINI_API_KEY"]);
     if (geminiKey) {
       return classifyWithGeminiFast(geminiKey, data.images);
     }
 
-    const lovableKey = process.env["LOVABLE_API_KEY"]?.trim();
+    const lovableKey = cleanSecret(process.env["LOVABLE_API_KEY"]);
     if (lovableKey) {
       try {
         const res = await fetch(LOVABLE_GATEWAY_URL, {

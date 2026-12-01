@@ -143,6 +143,7 @@ function Totem() {
     }
     setCitizen(data as Citizen);
   }
+
   async function register() {
     const { data, error } = await supabase
       .from("citizens")
@@ -164,6 +165,7 @@ function Totem() {
     c.getContext("2d")!.drawImage(v, 0, 0, c.width, c.height);
     return c.toDataURL("image/jpeg", 0.72);
   }
+
   async function scan() {
     setScanError(null);
     setResult(null);
@@ -181,6 +183,7 @@ function Totem() {
       setScanning(false);
     }
   }
+
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -200,6 +203,7 @@ function Totem() {
       setScanning(false);
     }
   }
+
   async function confirm() {
     if (!citizen || !result) return;
     setSaving(true);
@@ -218,6 +222,7 @@ function Totem() {
     setShots([]);
     qc.invalidateQueries();
   }
+
   function cancel() {
     setResult(null);
     setShots([]);
@@ -229,7 +234,7 @@ function Totem() {
     : !ai.data?.configured
       ? "IA não configurada"
       : ai.data.online
-        ? "Gemini Visão conectado"
+        ? "IA conectada"
         : "IA indisponível";
   const canClassify = !!citizen && citizen.status === "ativo" && !!ai.data?.online && !scanning;
   const canScanCamera = !!stream && canClassify;
@@ -258,4 +263,285 @@ function Totem() {
                 </SelectTrigger>
                 <SelectContent>
                   {stations.data?.map((s) => (
-                    <SelectItem key={
+                    <SelectItem key={s.id} value={s.id}>
+                      {s.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <Badge variant={ai.data?.online ? "tech" : "outline"} className="mb-2 gap-1.5">
+              <Cpu className="size-3.5" /> {aiLabel}
+            </Badge>
+          </div>
+        }
+      />
+
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(240px,0.85fr)_minmax(400px,1.65fr)_minmax(270px,1fr)]">
+        <Panel title="1 · Identificação" icon={UserCheck} tone="green">
+          <form onSubmit={identify} className="space-y-2.5">
+            <label className="text-xs font-bold text-forest" htmlFor="ra">
+              ID ou RA do cidadão
+            </label>
+            <Input
+              id="ra"
+              value={ra}
+              onChange={(e) => setRa(e.target.value)}
+              placeholder="Ex.: 2024001"
+              className="font-mono tracking-wide"
+              required
+            />
+            <Button type="submit" className="w-full">
+              <UserCheck /> Identificar cidadão
+            </Button>
+          </form>
+          {notFound && (
+            <div className="mt-4 space-y-2.5 rounded-xl border border-dashed border-primary/30 bg-secondary/45 p-3">
+              <p className="text-xs font-semibold text-secondary-foreground">
+                RA não cadastrado. Informe o nome para cadastrar:
+              </p>
+              <Input
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="Nome completo"
+                aria-label="Nome completo do cidadão"
+              />
+              <Button
+                size="sm"
+                variant="secondary"
+                className="w-full border border-primary/15"
+                disabled={newName.trim().length < 2}
+                onClick={register}
+              >
+                Cadastrar cidadão
+              </Button>
+            </div>
+          )}
+          {citizen && (
+            <div className="mt-4 overflow-hidden rounded-xl border border-primary/15 bg-secondary/60">
+              <div className="flex items-center gap-3 p-3.5">
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-sm font-extrabold text-primary-foreground uppercase">
+                  {citizen.name.charAt(0)}
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-extrabold text-forest">{citizen.name}</div>
+                  <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                    RA {maskRa(citizen.ra)}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center justify-between gap-2 border-t border-primary/10 bg-card/55 px-3.5 py-3">
+                <Badge variant={citizen.status === "ativo" ? "default" : "destructive"}>
+                  {citizen.status}
+                </Badge>
+                <span className="text-right text-sm font-extrabold text-primary tabular-nums">
+                  {citizen.points} <span className="text-[10px] text-forest">EcoPoints</span>
+                </span>
+              </div>
+            </div>
+          )}
+          <div className="mt-4 flex gap-2 rounded-lg bg-muted/60 p-3 text-[11px] leading-relaxed text-muted-foreground">
+            <UserCheck className="mt-0.5 size-3.5 shrink-0" />
+            Identificação feita por ID/RA do cidadão, sem coleta de biometria facial.
+          </div>
+        </Panel>
+
+        <Panel
+          title="2 · Triagem óptica"
+          icon={Camera}
+          tone="tech"
+          action={
+            <Badge variant="outline" className="gap-1.5 border-tech/20 text-tech">
+              <span
+                className={`size-1.5 rounded-full ${ai.data?.online ? "bg-tech" : "bg-muted-foreground"}`}
+              />
+              {aiLabel}
+            </Badge>
+          }
+        >
+          <div className="relative aspect-video overflow-hidden rounded-xl border border-camera/20 bg-camera text-camera-foreground shadow-inner">
+            {stream ? (
+              <video ref={videoRef} autoPlay playsInline muted className="size-full object-cover" />
+            ) : shots.length === 1 ? (
+              <img
+                src={shots[0]}
+                alt="Imagem enviada para análise"
+                className="size-full object-contain"
+              />
+            ) : (
+              <div className="grid size-full place-items-center p-6 text-center text-sm">
+                <div>
+                  <span className="mx-auto mb-4 grid size-16 place-items-center rounded-2xl border border-camera-foreground/15 bg-camera-foreground/5">
+                    <CameraOff className="size-7 opacity-75" />
+                  </span>
+                  <div className="font-bold">Câmera desligada</div>
+                  <p className="mt-1 text-xs text-camera-foreground/60">
+                    Ative a câmera ou envie uma foto do resíduo.
+                  </p>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    <Button size="sm" variant="hero" onClick={startCamera}>
+                      <Camera /> Ativar câmera
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={!canClassify}
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      <ImageUp /> Enviar foto
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
+            {stream && !scanning && (
+              <>
+                <span className="pointer-events-none absolute top-4 left-4 size-7 border-t-2 border-l-2 border-lime/80" />
+                <span className="pointer-events-none absolute top-4 right-4 size-7 border-t-2 border-r-2 border-lime/80" />
+                <span className="pointer-events-none absolute bottom-4 left-4 size-7 border-b-2 border-l-2 border-lime/80" />
+                <span className="pointer-events-none absolute right-4 bottom-4 size-7 border-r-2 border-b-2 border-lime/80" />
+              </>
+            )}
+            {scanning && (
+              <div className="absolute inset-0 grid place-items-center overflow-hidden bg-camera/65 backdrop-blur-[2px]">
+                <span className="scan-beam absolute h-0.5 w-4/5 bg-lime shadow-[0_0_18px_var(--lime)]" />
+                <div className="flex flex-col items-center gap-3 font-bold">
+                  <Loader2 className="size-8 animate-spin text-lime" />
+                  Analisando resíduo…
+                </div>
+              </div>
+            )}
+          </div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handleFileUpload}
+          />
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button variant="hero" onClick={scan} disabled={!canScanCamera}>
+              <ScanLine /> {scanning ? "Escaneando…" : "Escanear resíduo"}
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={!canClassify}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <ImageUp /> Enviar foto
+            </Button>
+            <Button variant="outline" onClick={() => setDemo(true)}>
+              <PlayCircle /> Demonstração guiada
+            </Button>
+          </div>
+          {!citizen && (
+            <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span className="size-1.5 rounded-full bg-warning" />
+              Identifique o cidadão antes de escanear ou enviar uma foto.
+            </p>
+          )}
+          {citizen && !ai.data?.online && (
+            <p className="mt-3 rounded-lg bg-tech-soft p-2.5 text-xs leading-relaxed text-tech">
+              O escaneamento fica disponível quando o serviço de IA estiver conectado.
+            </p>
+          )}
+          {scanError && (
+            <p className="mt-3 rounded-lg bg-destructive/10 p-2.5 text-sm text-destructive">
+              {scanError}
+            </p>
+          )}
+        </Panel>
+
+        <Panel title="3 · Resultado e EcoPoints" icon={Award} tone="lime">
+          {!result ? (
+            <div className="grid min-h-64 place-items-center rounded-xl border border-dashed bg-muted/30 p-6 text-center">
+              <div>
+                <span className="mx-auto mb-3 grid size-14 place-items-center rounded-2xl bg-lime/15 text-forest">
+                  <ScanSearch className="size-7" />
+                </span>
+                <div className="text-sm font-extrabold text-forest">Aguardando classificação</div>
+                <p className="mx-auto mt-1 max-w-48 text-xs leading-relaxed text-muted-foreground">
+                  O material, o destino e os pontos aparecerão após a análise.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4 text-sm">
+              <div className="rounded-xl bg-forest p-4 text-primary-foreground">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-bold tracking-widest text-primary-foreground/60 uppercase">
+                      Material identificado
+                    </div>
+                    <div className="mt-1 truncate text-lg font-extrabold">{result.material}</div>
+                    <Badge variant="lime" className="mt-2">
+                      {CATEGORY_LABEL[result.category]}
+                    </Badge>
+                  </div>
+                  <Leaf className="size-6 shrink-0 text-lime" />
+                </div>
+                <div className="mt-4 border-t border-primary-foreground/15 pt-3">
+                  <div className="text-[10px] font-bold tracking-widest text-primary-foreground/60 uppercase">
+                    Pontuação configurada
+                  </div>
+                  <div className="mt-0.5 text-2xl font-extrabold text-lime">
+                    {ruleReady
+                      ? `${rule!.destination === "bloqueado" ? 0 : rule!.points} pts`
+                      : "—"}
+                  </div>
+                </div>
+              </div>
+              <div className="space-y-0.5">
+                <Row
+                  icon={Cpu}
+                  k="Confiança do modelo"
+                  v={`${(result.confidence * 100).toFixed(1)}%`}
+                />
+                <Row
+                  icon={MapPin}
+                  k="Destino recomendado"
+                  v={
+                    ruleReady
+                      ? DESTINATION_LABEL[rule!.destination as Destination]
+                      : "Regra não configurada"
+                  }
+                />
+                <Row
+                  icon={CheckCircle2}
+                  k="Status"
+                  v={
+                    ruleReady
+                      ? rule!.destination === "bloqueado"
+                        ? "Bloqueado"
+                        : "Aguardando confirmação"
+                      : "Não pode ser registrado"
+                  }
+                />
+              </div>
+              <div className="grid gap-2 pt-1">
+                <Button className="w-full" disabled={!ruleReady || saving} onClick={confirm}>
+                  <CheckCircle2 /> {saving ? "Registrando…" : "Confirmar descarte"}
+                </Button>
+                <Button variant="outline" className="w-full" onClick={cancel}>
+                  <XCircle /> Cancelar
+                </Button>
+              </div>
+            </div>
+          )}
+        </Panel>
+      </div>
+      <DemoGuide open={demo} onOpenChange={setDemo} />
+    </div>
+  );
+}
+
+function Row({ k, v, icon: Icon }: { k: string; v: string; icon: typeof Cpu }) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-b py-2.5 last:border-0">
+      <span className="flex items-center gap-2 text-xs text-muted-foreground">
+        <Icon className="size-3.5 shrink-0" /> {k}
+      </span>
+      <span className="text-right text-xs font-bold text-forest">{v}</span>
+    </div>
+  );
+}

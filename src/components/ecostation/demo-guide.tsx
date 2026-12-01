@@ -70,12 +70,8 @@ export function DemoGuide({
               </div>
               <Progress value={((i + 1) / STEPS.length) * 100} className="h-1.5" />
             </div>
-            <DialogTitle className="pt-3 text-2xl font-extrabold text-forest">
-              {step.t}
-            </DialogTitle>
-            <DialogDescription className="pt-2 text-sm leading-relaxed">
-              {step.d}
-            </DialogDescription>
+            <DialogTitle className="pt-3 text-2xl font-extrabold text-forest">{step.t}</DialogTitle>
+            <DialogDescription className="pt-2 text-sm leading-relaxed">{step.d}</DialogDescription>
           </DialogHeader>
           <p className="rounded-lg bg-muted/60 p-3 text-xs leading-relaxed text-muted-foreground">
             Nada é gravado e nenhum ponto é atribuído durante a demonstração.

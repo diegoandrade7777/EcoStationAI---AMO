@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useTotemStation } from "@/hooks/use-station";
 import { isStationOnline } from "@/lib/ecostation";
 import { BrandLogo } from "@/components/ecostation/brand-logo";
+import { NotificationBell } from "@/components/ecostation/notifications";
 
 const modules = [
   { to: "/totem", label: "Totem", icon: ScanLine },
@@ -50,7 +51,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             aria-label="EcoStation AI — ir para o Totem"
             className="rounded-lg transition-opacity hover:opacity-90"
           >
-            <BrandLogo className="h-16 w-[114px] sm:w-[128px]" />
+            <BrandLogo className="h-14 w-[75px] sm:h-16 sm:w-[86px]" />
           </Link>
           <nav
             className="flex min-w-0 items-center justify-center gap-1 overflow-x-auto rounded-xl bg-primary-foreground/5 p-1 lg:flex-1"
@@ -62,7 +63,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                 to={m.to}
                 className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-bold whitespace-nowrap text-primary-foreground/70 transition-all hover:bg-primary-foreground/10 hover:text-primary-foreground sm:px-3"
                 activeProps={{
-                  className: "bg-lime text-lime-foreground shadow-sm hover:bg-lime hover:text-lime-foreground",
+                  className:
+                    "bg-lime text-lime-foreground shadow-sm hover:bg-lime hover:text-lime-foreground",
                 }}
               >
                 <m.icon className="size-4 shrink-0" />
@@ -99,6 +101,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </div>
               </div>
             </div>
+            {ctx.roles.length > 0 && <NotificationBell isAdmin={ctx.isAdmin} />}
             <Button
               variant="ghost"
               size="icon"

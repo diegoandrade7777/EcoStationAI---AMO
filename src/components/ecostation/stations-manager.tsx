@@ -200,7 +200,9 @@ export function StationsManager({ isAdmin }: { isAdmin: boolean }) {
       ) : stations.isError ? (
         <Empty>Não foi possível carregar as estações.</Empty>
       ) : !rows.length ? (
-        <Empty>{all.length ? "Nenhuma estação corresponde aos filtros." : "Nenhuma estação cadastrada."}</Empty>
+        <Empty>
+          {all.length ? "Nenhuma estação corresponde aos filtros." : "Nenhuma estação cadastrada."}
+        </Empty>
       ) : (
         <Table>
           <TableHeader>
@@ -230,7 +232,8 @@ export function StationsManager({ isAdmin }: { isAdmin: boolean }) {
                     <div>{st.location || "—"}</div>
                     {validCoords(st.latitude, st.longitude) && (
                       <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                        <MapPin className="size-3" /> {num(st.latitude!, 5)}, {num(st.longitude!, 5)}
+                        <MapPin className="size-3" /> {num(st.latitude!, 5)},{" "}
+                        {num(st.longitude!, 5)}
                       </div>
                     )}
                   </TableCell>
@@ -253,15 +256,27 @@ export function StationsManager({ isAdmin }: { isAdmin: boolean }) {
                       {STATION_STATUS_LABEL[st.status] ?? st.status}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-xs whitespace-nowrap">{dateTime(st.created_at)}</TableCell>
+                  <TableCell className="text-xs whitespace-nowrap">
+                    {dateTime(st.created_at)}
+                  </TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-1">
-                      <Button size="icon" variant="ghost" aria-label={`Detalhes de ${st.name}`} onClick={() => setViewing(st.id)}>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label={`Detalhes de ${st.name}`}
+                        onClick={() => setViewing(st.id)}
+                      >
                         <Eye />
                       </Button>
                       {isAdmin && (
                         <>
-                          <Button size="icon" variant="ghost" aria-label={`Editar ${st.name}`} onClick={() => setEditing(st)}>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            aria-label={`Editar ${st.name}`}
+                            onClick={() => setEditing(st)}
+                          >
                             <Pencil />
                           </Button>
                           <Button
@@ -273,7 +288,12 @@ export function StationsManager({ isAdmin }: { isAdmin: boolean }) {
                           >
                             <Power className={st.status === "ativa" ? "text-primary" : ""} />
                           </Button>
-                          <Button size="icon" variant="ghost" aria-label={`Excluir ${st.name}`} onClick={() => setDeleting(st)}>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            aria-label={`Excluir ${st.name}`}
+                            onClick={() => setDeleting(st)}
+                          >
                             <Trash2 className="text-destructive" />
                           </Button>
                         </>
@@ -311,8 +331,8 @@ export function StationsManager({ isAdmin }: { isAdmin: boolean }) {
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir a estação “{deleting?.name}”?</AlertDialogTitle>
             <AlertDialogDescription>
-              Esta ação não pode ser desfeita. Os equipamentos vinculados serão removidos junto. Se a
-              estação já tiver descartes ou leituras de sensores, a exclusão será bloqueada para
+              Esta ação não pode ser desfeita. Os equipamentos vinculados serão removidos junto. Se
+              a estação já tiver descartes ou leituras de sensores, a exclusão será bloqueada para
               preservar o histórico — nesse caso, desative-a.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -363,9 +383,12 @@ export function StationForm({
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!f.name.trim()) return void toast.error("Informe o nome da estação.");
-    if ((lat == null) !== (lng == null)) return void toast.error("Informe latitude e longitude juntas.");
+    if ((lat == null) !== (lng == null))
+      return void toast.error("Informe latitude e longitude juntas.");
     if (lat != null && (!Number.isFinite(lat) || !validCoords(lat, lng)))
-      return void toast.error("Coordenadas inválidas: latitude entre -90 e 90, longitude entre -180 e 180.");
+      return void toast.error(
+        "Coordenadas inválidas: latitude entre -90 e 90, longitude entre -180 e 180.",
+      );
     setSaving(true);
     const payload = {
       name: f.name.trim().slice(0, 120),
@@ -393,12 +416,20 @@ export function StationForm({
         <DialogHeader>
           <DialogTitle>{station ? `Editar ${station.name}` : "Nova estação"}</DialogTitle>
           <DialogDescription>
-            {station ? "Altere os dados e salve; o histórico da estação é mantido." : "Preencha os dados da nova estação."}
+            {station
+              ? "Altere os dados e salve; o histórico da estação é mantido."
+              : "Preencha os dados da nova estação."}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="grid gap-3 sm:grid-cols-2">
           <Field label="Nome *" id="st-name">
-            <Input id="st-name" value={f.name} onChange={(e) => set("name")(e.target.value)} required maxLength={120} />
+            <Input
+              id="st-name"
+              value={f.name}
+              onChange={(e) => set("name")(e.target.value)}
+              required
+              maxLength={120}
+            />
           </Field>
           <Field label="Status" id="st-status">
             <Select value={f.status} onValueChange={set("status")}>
@@ -415,19 +446,46 @@ export function StationForm({
             </Select>
           </Field>
           <Field label="Endereço" id="st-address" wide>
-            <Input id="st-address" value={f.address} onChange={(e) => set("address")(e.target.value)} maxLength={240} />
+            <Input
+              id="st-address"
+              value={f.address}
+              onChange={(e) => set("address")(e.target.value)}
+              maxLength={240}
+            />
           </Field>
           <Field label="Localização (unidade, bloco, cidade)" id="st-loc">
-            <Input id="st-loc" value={f.location} onChange={(e) => set("location")(e.target.value)} maxLength={120} />
+            <Input
+              id="st-loc"
+              value={f.location}
+              onChange={(e) => set("location")(e.target.value)}
+              maxLength={120}
+            />
           </Field>
           <Field label="Responsável" id="st-resp">
-            <Input id="st-resp" value={f.responsible} onChange={(e) => set("responsible")(e.target.value)} maxLength={120} />
+            <Input
+              id="st-resp"
+              value={f.responsible}
+              onChange={(e) => set("responsible")(e.target.value)}
+              maxLength={120}
+            />
           </Field>
           <Field label="Latitude" id="st-lat">
-            <Input id="st-lat" inputMode="decimal" placeholder="-23.55052" value={f.latitude} onChange={(e) => set("latitude")(e.target.value)} />
+            <Input
+              id="st-lat"
+              inputMode="decimal"
+              placeholder="-23.55052"
+              value={f.latitude}
+              onChange={(e) => set("latitude")(e.target.value)}
+            />
           </Field>
           <Field label="Longitude" id="st-lng">
-            <Input id="st-lng" inputMode="decimal" placeholder="-46.63331" value={f.longitude} onChange={(e) => set("longitude")(e.target.value)} />
+            <Input
+              id="st-lng"
+              inputMode="decimal"
+              placeholder="-46.63331"
+              value={f.longitude}
+              onChange={(e) => set("longitude")(e.target.value)}
+            />
           </Field>
           <div className="sm:col-span-2">
             <Button type="button" variant="outline" size="sm" onClick={() => setPick((p) => !p)}>
@@ -435,13 +493,23 @@ export function StationForm({
             </Button>
             {pick && (
               <div className="mt-2">
-                <p className="mb-1 text-[11px] text-muted-foreground">Clique no mapa para definir as coordenadas.</p>
+                <p className="mb-1 text-[11px] text-muted-foreground">
+                  Clique no mapa para definir as coordenadas.
+                </p>
                 <StationMap
                   className="h-64"
                   pickMode
                   stations={
                     validCoords(lat, lng)
-                      ? [{ id: "edit", name: f.name || "Nova estação", status: f.status, latitude: lat, longitude: lng }]
+                      ? [
+                          {
+                            id: "edit",
+                            name: f.name || "Nova estação",
+                            status: f.status,
+                            latitude: lat,
+                            longitude: lng,
+                          },
+                        ]
                       : []
                   }
                   onPick={(a, b) => {
@@ -453,7 +521,13 @@ export function StationForm({
             )}
           </div>
           <Field label="Descrição" id="st-desc" wide>
-            <Textarea id="st-desc" rows={3} value={f.description} onChange={(e) => set("description")(e.target.value)} maxLength={1000} />
+            <Textarea
+              id="st-desc"
+              rows={3}
+              value={f.description}
+              onChange={(e) => set("description")(e.target.value)}
+              maxLength={1000}
+            />
           </Field>
           <DialogFooter className="sm:col-span-2">
             <Button type="button" variant="outline" onClick={onClose}>
@@ -469,7 +543,17 @@ export function StationForm({
   );
 }
 
-function Field({ label, id, wide, children }: { label: string; id: string; wide?: boolean; children: React.ReactNode }) {
+function Field({
+  label,
+  id,
+  wide,
+  children,
+}: {
+  label: string;
+  id: string;
+  wide?: boolean;
+  children: React.ReactNode;
+}) {
   return (
     <div className={`grid gap-1.5 ${wide ? "sm:col-span-2" : ""}`}>
       <Label htmlFor={id}>{label}</Label>
@@ -495,7 +579,11 @@ export function StationDetails({
     queryKey: ["station-counts", id],
     enabled: !!id,
     queryFn: async () => {
-      const { data } = await supabase.from("discards").select("points").eq("station_id", id!).limit(10000);
+      const { data } = await supabase
+        .from("discards")
+        .select("points")
+        .eq("station_id", id!)
+        .limit(10000);
       return { ops: data?.length ?? 0, points: (data ?? []).reduce((a, d) => a + d.points, 0) };
     },
   });
@@ -509,7 +597,9 @@ export function StationDetails({
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 {st.name}
-                <Badge variant={statusVariant(st.status)}>{STATION_STATUS_LABEL[st.status] ?? st.status}</Badge>
+                <Badge variant={statusVariant(st.status)}>
+                  {STATION_STATUS_LABEL[st.status] ?? st.status}
+                </Badge>
               </DialogTitle>
               <DialogDescription>{st.description || "Sem descrição cadastrada."}</DialogDescription>
             </DialogHeader>
@@ -518,7 +608,12 @@ export function StationDetails({
                 ["Endereço", st.address || "—"],
                 ["Localização", st.location || "—"],
                 ["Responsável", st.responsible || "—"],
-                ["Coordenadas", validCoords(st.latitude, st.longitude) ? `${st.latitude}, ${st.longitude}` : "Não informadas"],
+                [
+                  "Coordenadas",
+                  validCoords(st.latitude, st.longitude)
+                    ? `${st.latitude}, ${st.longitude}`
+                    : "Não informadas",
+                ],
                 ["Conexão", isStationOnline(st.last_seen_at) ? "Online" : "Sem sinal"],
                 ["Último sinal", st.last_seen_at ? dateTime(st.last_seen_at) : "—"],
                 ["Operações", counts.data ? num(counts.data.ops) : "…"],
@@ -531,7 +626,9 @@ export function StationDetails({
                 </div>
               ))}
               <div className="sm:col-span-2">
-                <dt className="text-[11px] font-bold text-muted-foreground uppercase">ID para os sensores</dt>
+                <dt className="text-[11px] font-bold text-muted-foreground uppercase">
+                  ID para os sensores
+                </dt>
                 <dd>
                   <code className="text-xs break-all">{st.id}</code>
                 </dd>
@@ -543,7 +640,8 @@ export function StationDetails({
                 {reads.length
                   ? reads.map((r) => (
                       <div key={r.id}>
-                        {DESTINATION_LABEL[r.compartment as Destination] ?? r.compartment}: {num(r.fill_percent ?? 0)}%
+                        {DESTINATION_LABEL[r.compartment as Destination] ?? r.compartment}:{" "}
+                        {num(r.fill_percent ?? 0)}%
                       </div>
                     ))
                   : "Nenhuma leitura recebida."}

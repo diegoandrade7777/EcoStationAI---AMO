@@ -208,7 +208,9 @@ function Totem() {
               <Select value={stationId ?? ""} onValueChange={(v) => setStationId(v || null)}>
                 <SelectTrigger className="h-9 w-full min-w-0 bg-card sm:w-52">
                   <SelectValue
-                    placeholder={stations.data?.length ? "Selecionar estação" : "Nenhuma cadastrada"}
+                    placeholder={
+                      stations.data?.length ? "Selecionar estação" : "Nenhuma cadastrada"
+                    }
                   />
                 </SelectTrigger>
                 <SelectContent>

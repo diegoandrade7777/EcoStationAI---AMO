@@ -67,7 +67,7 @@ function AuthPage() {
         className="panel page-enter relative w-full max-w-md overflow-hidden p-0"
       >
         <div className="bg-forest px-7 py-6 text-center">
-          <BrandLogo className="mx-auto h-28 w-[199px]" />
+          <BrandLogo className="mx-auto h-36 w-[210px] rounded-2xl bg-forest p-4" />
           <div className="mt-3 flex items-center justify-center gap-1.5 text-[10px] font-bold tracking-[0.16em] text-primary-foreground/60 uppercase">
             <ShieldCheck className="size-3.5 text-lime" /> Plataforma operacional
           </div>

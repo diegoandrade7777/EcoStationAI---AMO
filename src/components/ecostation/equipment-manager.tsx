@@ -6,13 +6,27 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { Panel, Empty } from "@/components/ecostation/kpi";
 import { useEquipment, useStations, dbError } from "./queries";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,8 +37,19 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { EQUIPMENT_STATUS, EQUIPMENT_STATUS_LABEL, dateOnly, maintenanceAlert } from "@/lib/ecostation";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  EQUIPMENT_STATUS,
+  EQUIPMENT_STATUS_LABEL,
+  dateOnly,
+  maintenanceAlert,
+} from "@/lib/ecostation";
 
 type Equipment = Tables<"equipment">;
 
@@ -70,7 +95,8 @@ export function EquipmentManager({ isAdmin }: { isAdmin: boolean }) {
           </div>
           {alerts.map((e) => (
             <div key={e.id} className="text-xs">
-              {e.name} ({nameOf(e.station_id)}) · {ALERT_LABEL[maintenanceAlert(e.status, e.next_maintenance)!]}
+              {e.name} ({nameOf(e.station_id)}) ·{" "}
+              {ALERT_LABEL[maintenanceAlert(e.status, e.next_maintenance)!]}
               {e.next_maintenance ? ` · prevista para ${dateOnly(e.next_maintenance)}` : ""}
             </div>
           ))}
@@ -91,7 +117,12 @@ export function EquipmentManager({ isAdmin }: { isAdmin: boolean }) {
         <div className="mb-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_220px]">
           <div className="relative">
             <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
-            <Input className="pl-8" placeholder="Pesquisar por nome ou identificação" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Input
+              className="pl-8"
+              placeholder="Pesquisar por nome ou identificação"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
           </div>
           <Select value={station} onValueChange={setStation}>
             <SelectTrigger aria-label="Filtrar por estação">
@@ -139,16 +170,34 @@ export function EquipmentManager({ isAdmin }: { isAdmin: boolean }) {
                   <TableRow key={e.id}>
                     <TableCell>
                       <div className="font-semibold text-forest">{e.name}</div>
-                      <div className="font-mono text-[11px] text-muted-foreground">{e.identifier || "—"}</div>
+                      <div className="font-mono text-[11px] text-muted-foreground">
+                        {e.identifier || "—"}
+                      </div>
                     </TableCell>
                     <TableCell>{nameOf(e.station_id)}</TableCell>
                     <TableCell>
-                      <Badge variant={e.status === "operacional" ? "lime" : e.status === "defeito" ? "destructive" : e.status === "manutencao" ? "warning" : "outline"}>
+                      <Badge
+                        variant={
+                          e.status === "operacional"
+                            ? "lime"
+                            : e.status === "defeito"
+                              ? "destructive"
+                              : e.status === "manutencao"
+                                ? "warning"
+                                : "outline"
+                        }
+                      >
                         {EQUIPMENT_STATUS_LABEL[e.status]}
                       </Badge>
                     </TableCell>
                     <TableCell>{dateOnly(e.last_maintenance)}</TableCell>
-                    <TableCell className={a === "vencida" || a === "proxima" ? "font-bold text-warning-foreground" : ""}>
+                    <TableCell
+                      className={
+                        a === "vencida" || a === "proxima"
+                          ? "font-bold text-warning-foreground"
+                          : ""
+                      }
+                    >
                       {dateOnly(e.next_maintenance)}
                     </TableCell>
                     <TableCell className="max-w-56 truncate text-xs" title={e.notes}>
@@ -157,10 +206,20 @@ export function EquipmentManager({ isAdmin }: { isAdmin: boolean }) {
                     {isAdmin && (
                       <TableCell>
                         <div className="flex justify-end gap-1">
-                          <Button size="icon" variant="ghost" aria-label={`Editar ${e.name}`} onClick={() => setEditing(e)}>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            aria-label={`Editar ${e.name}`}
+                            onClick={() => setEditing(e)}
+                          >
                             <Pencil />
                           </Button>
-                          <Button size="icon" variant="ghost" aria-label={`Remover ${e.name}`} onClick={() => setDeleting(e)}>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            aria-label={`Remover ${e.name}`}
+                            onClick={() => setDeleting(e)}
+                          >
                             <Trash2 className="text-destructive" />
                           </Button>
                         </div>
@@ -185,11 +244,17 @@ export function EquipmentManager({ isAdmin }: { isAdmin: boolean }) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Remover “{deleting?.name}”?</AlertDialogTitle>
-            <AlertDialogDescription>O equipamento será removido permanentemente. A ação fica registrada no histórico de atividades.</AlertDialogDescription>
+            <AlertDialogDescription>
+              O equipamento será removido permanentemente. A ação fica registrada no histórico de
+              atividades.
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void remove()} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+            <AlertDialogAction
+              onClick={() => void remove()}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
               Remover
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -256,11 +321,22 @@ function EquipmentForm({
         <form onSubmit={save} className="grid gap-3 sm:grid-cols-2">
           <div className="grid gap-1.5">
             <Label htmlFor="eq-name">Nome *</Label>
-            <Input id="eq-name" value={f.name} onChange={(e) => set("name")(e.target.value)} required maxLength={120} />
+            <Input
+              id="eq-name"
+              value={f.name}
+              onChange={(e) => set("name")(e.target.value)}
+              required
+              maxLength={120}
+            />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="eq-id">Identificação</Label>
-            <Input id="eq-id" value={f.identifier} onChange={(e) => set("identifier")(e.target.value)} maxLength={80} />
+            <Input
+              id="eq-id"
+              value={f.identifier}
+              onChange={(e) => set("identifier")(e.target.value)}
+              maxLength={80}
+            />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="eq-station">Estação *</Label>
@@ -294,15 +370,31 @@ function EquipmentForm({
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="eq-last">Última manutenção</Label>
-            <Input id="eq-last" type="date" value={f.last_maintenance} onChange={(e) => set("last_maintenance")(e.target.value)} />
+            <Input
+              id="eq-last"
+              type="date"
+              value={f.last_maintenance}
+              onChange={(e) => set("last_maintenance")(e.target.value)}
+            />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="eq-next">Próxima manutenção</Label>
-            <Input id="eq-next" type="date" value={f.next_maintenance} onChange={(e) => set("next_maintenance")(e.target.value)} />
+            <Input
+              id="eq-next"
+              type="date"
+              value={f.next_maintenance}
+              onChange={(e) => set("next_maintenance")(e.target.value)}
+            />
           </div>
           <div className="grid gap-1.5 sm:col-span-2">
             <Label htmlFor="eq-notes">Observações</Label>
-            <Textarea id="eq-notes" rows={3} value={f.notes} onChange={(e) => set("notes")(e.target.value)} maxLength={1000} />
+            <Textarea
+              id="eq-notes"
+              rows={3}
+              value={f.notes}
+              onChange={(e) => set("notes")(e.target.value)}
+              maxLength={1000}
+            />
           </div>
           <DialogFooter className="sm:col-span-2">
             <Button type="button" variant="outline" onClick={onClose}>

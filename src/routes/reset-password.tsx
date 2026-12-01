@@ -26,7 +26,7 @@ function Reset() {
     <div className="grid min-h-screen place-items-center bg-background px-4 py-8">
       <form onSubmit={submit} className="panel page-enter w-full max-w-md overflow-hidden p-0">
         <div className="bg-forest px-7 py-6 text-center">
-          <BrandLogo className="mx-auto h-28 w-[199px]" />
+          <BrandLogo className="mx-auto h-36 w-[210px] rounded-2xl bg-forest p-4" />
         </div>
         <div className="space-y-5 p-6 sm:p-7">
           <span className="grid size-11 place-items-center rounded-xl bg-secondary text-primary">

@@ -1,29 +1,36 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- loosely typed rows from joined views and external payloads */
-import { Fragment, useState } from "react";
+/* eslint-disable @typescript-eslint/no-explicit-any -- loosely typed rows from joined views */
+import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import {
-  Banknote,
-  Scale,
-  Gauge,
-  Award,
-  Download,
-  Plus,
-  AlertTriangle,
-  ShieldCheck,
-  Building2,
   Activity,
-  Route as RouteIcon,
-  UsersRound,
-  ScrollText,
-  SlidersHorizontal,
-  KeyRound,
-  RadioTower,
+  AlertTriangle,
+  Award,
+  Banknote,
+  Bell,
+  Building2,
   CircleDollarSign,
+  Download,
+  Gauge,
+  History,
+  KeyRound,
+  LayoutDashboard,
+  Loader2,
+  Map as MapIcon,
+  MapPin,
+  RadioTower,
+  Route as RouteIcon,
+  Scale,
+  ScrollText,
+  ShieldCheck,
+  SlidersHorizontal,
+  UsersRound,
+  Wrench,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
@@ -36,67 +43,97 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Progress } from "@/components/ui/progress";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Kpi, Panel, Empty } from "@/components/ecostation/kpi";
 import { PageHeader } from "@/components/ecostation/page-header";
 import { DiscardTable, useStats } from "@/components/ecostation/data";
-import { listAccounts } from "@/lib/admin.functions";
 import {
-  CATEGORY_LABEL,
-  categoryLabel,
-  DESTINATIONS,
-  DESTINATION_LABEL,
+  dbError,
+  downloadFile,
+  useEquipment,
+  useLatest,
+  useSettings,
+  useStations,
+} from "@/components/ecostation/queries";
+import {
+  StationDetails,
+  StationForm,
+  StationsManager,
+  statusVariant,
+} from "@/components/ecostation/stations-manager";
+import { StationMap } from "@/components/ecostation/station-map";
+import { EquipmentManager } from "@/components/ecostation/equipment-manager";
+import { CitizensManager } from "@/components/ecostation/citizens-manager";
+import { RulesManager } from "@/components/ecostation/rules-manager";
+import { ActivityLog } from "@/components/ecostation/activity-log";
+import { NoticeList, useNotifications } from "@/components/ecostation/notifications";
+import { listAccounts } from "@/lib/admin.functions";
+import { reportDiscards } from "@/lib/analytics";
+import {
   DEFAULT_ALERT_THRESHOLD,
+  DESTINATION_LABEL,
+  STATION_STATUS_LABEL,
   brl,
+  categoryLabel,
   dateTime,
   isAlert,
-  isCategory,
-  isStationOnline,
   num,
   pageHead,
   revenue,
   toCsv,
+  validCoords,
   type Destination,
 } from "@/lib/ecostation";
+
+const TABS = [
+  { id: "visao", label: "Visão geral", icon: LayoutDashboard, admin: false },
+  { id: "estacoes", label: "Estações", icon: Building2, admin: false },
+  { id: "mapa", label: "Mapa", icon: MapIcon, admin: false },
+  { id: "equipamentos", label: "Equipamentos", icon: Wrench, admin: false },
+  { id: "telemetria", label: "Telemetria", icon: RadioTower, admin: false },
+  { id: "cidadaos", label: "Cidadãos", icon: UsersRound, admin: false },
+  { id: "descartes", label: "Descartes", icon: ScrollText, admin: false },
+  { id: "destino", label: "Destino e receita", icon: CircleDollarSign, admin: false },
+  { id: "regras", label: "Regras", icon: SlidersHorizontal, admin: true },
+  { id: "permissoes", label: "Permissões", icon: KeyRound, admin: true },
+  { id: "atividades", label: "Atividades", icon: History, admin: true },
+] as const;
 
 export const Route = createFileRoute("/_authenticated/gestores")({
   head: () =>
     pageHead(
       "Área dos gestores",
-      "Estações, telemetria, cidadãos, regras de pontuação e permissões.",
+      "Estações, mapa, equipamentos, cidadãos, regras, permissões e histórico de atividades.",
     ),
+  validateSearch: (s: Record<string, unknown>): { tab?: string } =>
+    typeof s["tab"] === "string" && TABS.some((t) => t.id === s["tab"]) ? { tab: s["tab"] } : {},
   component: Gestores,
 });
 
 function Gestores() {
-  const { isAdmin } = Route.useRouteContext();
-  const stats = useStats();
-  const citizens = useQuery({
-    queryKey: ["citizens"],
-    queryFn: async () =>
-      (await supabase.from("citizen_balances").select("*").order("name").limit(500)).data ?? [],
-  });
-  const s = stats.data ?? [];
-  const weights = s.filter((r) => r.weight_kg != null);
-  const revs = s
-    .map((r) => revenue(r.weight_kg, r.price_per_kg))
-    .filter((v): v is number => v != null);
-  const c = citizens.data ?? [];
-  const active = c.filter((x) => (x.discard_count ?? 0) > 0).length;
+  const { isAdmin, user } = Route.useRouteContext();
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const visible = TABS.filter((t) => isAdmin || !t.admin);
+  const tab = visible.some((t) => t.id === search.tab) ? (search.tab ?? "visao") : "visao";
+  const go = (t: string) =>
+    void navigate({ search: t === "visao" ? {} : { tab: t }, replace: true });
 
   return (
     <div className="page-enter space-y-5">
       <PageHeader
         eyebrow="Administração e controle"
         title="Área dos Gestores"
-        description="Estações, sensores, cidadãos, regras e permissões em um único centro de controle."
+        description="Estações, equipamentos, cidadãos, regras e permissões em um único centro de controle."
         icon={ShieldCheck}
         tone="gestores"
         action={
@@ -106,7 +143,298 @@ function Gestores() {
           </Badge>
         }
       />
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <Tabs value={tab} onValueChange={go} className="space-y-2">
+        <TabsList className="flex h-auto max-w-full flex-wrap justify-start gap-1 rounded-xl border bg-card p-1.5 shadow-xs">
+          {visible.map((t) => (
+            <TabsTrigger key={t.id} value={t.id}>
+              <t.icon /> {t.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value="visao" className="mt-3">
+          <Overview isAdmin={isAdmin} go={go} />
+        </TabsContent>
+        <TabsContent value="estacoes" className="mt-3">
+          <StationsManager isAdmin={isAdmin} />
+        </TabsContent>
+        <TabsContent value="mapa" className="mt-3">
+          <MapTab isAdmin={isAdmin} />
+        </TabsContent>
+        <TabsContent value="equipamentos" className="mt-3">
+          <EquipmentManager isAdmin={isAdmin} />
+        </TabsContent>
+        <TabsContent value="telemetria" className="mt-3">
+          <Telemetry isAdmin={isAdmin} />
+        </TabsContent>
+        <TabsContent value="cidadaos" className="mt-3">
+          <CitizensManager isAdmin={isAdmin} />
+        </TabsContent>
+        <TabsContent value="descartes" className="mt-3">
+          <Discards />
+        </TabsContent>
+        <TabsContent value="destino" className="mt-3">
+          <Finance />
+        </TabsContent>
+        {isAdmin && (
+          <>
+            <TabsContent value="regras" className="mt-3">
+              <RulesManager />
+            </TabsContent>
+            <TabsContent value="permissoes" className="mt-3">
+              <Permissions selfId={user.id} />
+            </TabsContent>
+            <TabsContent value="atividades" className="mt-3">
+              <ActivityLog />
+            </TabsContent>
+          </>
+        )}
+      </Tabs>
+    </div>
+  );
+}
+
+function Overview({ isAdmin, go }: { isAdmin: boolean; go: (t: string) => void }) {
+  const stations = useStations();
+  const equipment = useEquipment();
+  const notices = useNotifications(isAdmin);
+  const recent = useQuery({
+    queryKey: ["discards", "latest"],
+    refetchInterval: 30000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("discards")
+        .select("*, citizens(name)")
+        .order("created_at", { ascending: false })
+        .limit(8);
+      if (error) throw error;
+      return data;
+    },
+  });
+  const st = stations.data ?? [];
+  const eq = equipment.data ?? [];
+  const cards = [
+    {
+      tab: "estacoes",
+      icon: Building2,
+      label: "Estações funcionando",
+      value: st.filter((s) => s.status === "ativa").length,
+      tone: "green" as const,
+      hint: `${num(st.length)} cadastrada(s)`,
+    },
+    {
+      tab: "estacoes",
+      icon: AlertTriangle,
+      label: "Estações com problemas",
+      value: st.filter((s) => s.status !== "ativa").length,
+      tone: "orange" as const,
+      hint: "Inativas ou em manutenção",
+    },
+    {
+      tab: "equipamentos",
+      icon: Wrench,
+      label: "Equipamentos em manutenção",
+      value: eq.filter((e) => e.status === "manutencao").length,
+      tone: "tech" as const,
+      hint: `${num(eq.length)} cadastrado(s)`,
+    },
+    {
+      tab: "visao",
+      icon: Bell,
+      label: "Alertas pendentes",
+      value: notices.pending,
+      tone: "orange" as const,
+      hint: "Estações, equipamentos e sensores",
+    },
+  ];
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {cards.map((c) => (
+          <button
+            key={c.label}
+            type="button"
+            onClick={() => go(c.tab)}
+            className="rounded-xl text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            aria-label={`${c.label}: ${c.value}`}
+          >
+            <Kpi
+              icon={c.icon}
+              label={c.label}
+              value={stations.isLoading ? "…" : num(c.value)}
+              hint={c.hint}
+              tone={c.tone}
+            />
+          </button>
+        ))}
+      </div>
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
+        <Panel
+          title={`Central de notificações · ${notices.items.length}`}
+          icon={Bell}
+          tone="warning"
+        >
+          {notices.loading ? (
+            <Empty>
+              <Loader2 className="mx-auto size-5 animate-spin" />
+            </Empty>
+          ) : notices.error ? (
+            <Empty>Não foi possível carregar as notificações.</Empty>
+          ) : !notices.items.length ? (
+            <Empty>Nenhum alerta pendente.</Empty>
+          ) : (
+            <NoticeList items={notices.items} />
+          )}
+        </Panel>
+        <Panel
+          title="Últimas operações realizadas"
+          icon={ScrollText}
+          contentClassName="p-0 sm:p-4"
+          action={
+            <Button size="sm" variant="outline" onClick={() => go("descartes")}>
+              Ver todas
+            </Button>
+          }
+        >
+          {recent.isLoading ? (
+            <Empty>
+              <Loader2 className="mx-auto size-5 animate-spin" />
+            </Empty>
+          ) : !recent.data?.length ? (
+            <Empty>Nenhuma operação registrada.</Empty>
+          ) : (
+            <DiscardTable rows={recent.data} />
+          )}
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+function MapTab({ isAdmin }: { isAdmin: boolean }) {
+  const qc = useQueryClient();
+  const stations = useStations();
+  const [viewing, setViewing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Tables<"stations"> | null>(null);
+  const all = stations.data ?? [];
+  const mapped = all.filter((s) => validCoords(s.latitude, s.longitude));
+  const unmapped = all.filter((s) => !validCoords(s.latitude, s.longitude));
+  return (
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <Panel
+        title={`Mapa das estações · ${mapped.length} localizada(s)`}
+        icon={MapIcon}
+        tone="green"
+      >
+        <div className="mb-2 flex flex-wrap gap-3 text-xs text-muted-foreground">
+          <span className="flex items-center gap-1.5">
+            <span className="size-2.5 rounded-full bg-primary" /> Ativa
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="size-2.5 rounded-full bg-warning" /> Manutenção
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="size-2.5 rounded-full bg-muted-foreground/60" /> Inativa
+          </span>
+          <span>Clique em um ponto para ver os detalhes.</span>
+        </div>
+        {stations.isLoading ? (
+          <Empty>
+            <Loader2 className="mx-auto size-5 animate-spin" />
+          </Empty>
+        ) : !all.length ? (
+          <Empty>Nenhuma estação cadastrada.</Empty>
+        ) : !mapped.length ? (
+          <Empty>
+            Nenhuma estação tem coordenadas cadastradas. Defina a localização para exibi-la no mapa.
+          </Empty>
+        ) : (
+          <StationMap stations={mapped} onSelect={setViewing} />
+        )}
+      </Panel>
+      <Panel title="Estações" icon={MapPin} tone="lime">
+        {!all.length ? (
+          <Empty>Nenhuma estação cadastrada.</Empty>
+        ) : (
+          <ul className="grid gap-2">
+            {[...mapped, ...unmapped].map((s) => (
+              <li key={s.id} className="rounded-lg border p-2.5 text-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    className="min-w-0 truncate text-left font-semibold text-forest hover:underline"
+                    onClick={() => setViewing(s.id)}
+                  >
+                    {s.name}
+                  </button>
+                  <Badge variant={statusVariant(s.status)}>
+                    {STATION_STATUS_LABEL[s.status] ?? s.status}
+                  </Badge>
+                </div>
+                <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span className="truncate">
+                    {validCoords(s.latitude, s.longitude)
+                      ? `${num(s.latitude ?? 0, 5)}, ${num(s.longitude ?? 0, 5)}`
+                      : "Sem coordenadas"}
+                  </span>
+                  {isAdmin && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7"
+                      onClick={() => setEditing(s)}
+                    >
+                      {validCoords(s.latitude, s.longitude) ? "Atualizar local" : "Definir local"}
+                    </Button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+      <StationDetails
+        id={viewing}
+        onClose={() => setViewing(null)}
+        onEdit={
+          isAdmin
+            ? (s) => {
+                setViewing(null);
+                setEditing(s);
+              }
+            : undefined
+        }
+      />
+      {editing && (
+        <StationForm
+          station={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            void qc.invalidateQueries({ queryKey: ["stations"] });
+            void qc.invalidateQueries({ queryKey: ["activity"] });
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function Finance() {
+  const stats = useStats();
+  const citizens = useQuery({
+    queryKey: ["citizens", "usage"],
+    queryFn: async () =>
+      (await supabase.from("citizen_balances").select("discard_count").limit(5000)).data ?? [],
+  });
+  const s = stats.data ?? [];
+  const weights = s.filter((r) => r.weight_kg != null);
+  const revs = s
+    .map((r) => revenue(r.weight_kg, r.price_per_kg))
+    .filter((v): v is number => v != null);
+  const c = citizens.data ?? [];
+  const active = c.filter((x) => (x.discard_count ?? 0) > 0).length;
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Kpi
           icon={Banknote}
           label="Valor arrecadado"
@@ -142,228 +470,191 @@ function Gestores() {
           tone="orange"
         />
       </div>
-      <Tabs defaultValue="estacoes" className="space-y-2">
-        <TabsList className="flex h-auto max-w-full flex-wrap justify-start gap-1 rounded-xl border bg-card p-1.5 shadow-xs">
-          <TabsTrigger value="estacoes">
-            <Building2 /> Estações
-          </TabsTrigger>
-          <TabsTrigger value="telemetria">
-            <RadioTower /> Telemetria
-          </TabsTrigger>
-          <TabsTrigger value="destino">
-            <CircleDollarSign /> Destino e receita
-          </TabsTrigger>
-          <TabsTrigger value="cidadaos">
-            <UsersRound /> Cidadãos
-          </TabsTrigger>
-          <TabsTrigger value="descartes">
-            <ScrollText /> Descartes
-          </TabsTrigger>
-          {isAdmin && (
-            <TabsTrigger value="regras">
-              <SlidersHorizontal /> Regras
-            </TabsTrigger>
-          )}
-          {isAdmin && (
-            <TabsTrigger value="permissoes">
-              <KeyRound /> Permissões
-            </TabsTrigger>
-          )}
-        </TabsList>
-        <TabsContent value="estacoes" className="mt-3">
-          <Stations isAdmin={isAdmin} />
-        </TabsContent>
-        <TabsContent value="telemetria" className="mt-3">
-          <Telemetry isAdmin={isAdmin} />
-        </TabsContent>
-        <TabsContent value="destino" className="mt-3">
-          <Destinations rows={s} />
-        </TabsContent>
-        <TabsContent value="cidadaos" className="mt-3">
-          <Citizens rows={c} isAdmin={isAdmin} />
-        </TabsContent>
-        <TabsContent value="descartes" className="mt-3">
-          <Discards />
-        </TabsContent>
-        {isAdmin && (
-          <TabsContent value="regras" className="mt-3">
-            <Rules />
-          </TabsContent>
-        )}
-        {isAdmin && (
-          <TabsContent value="permissoes" className="mt-3">
-            <Permissions />
-          </TabsContent>
-        )}
-      </Tabs>
+      <Destinations rows={s} />
     </div>
   );
 }
 
-function useSettings() {
-  return useQuery({
-    queryKey: ["settings"],
-    queryFn: async () =>
-      (await supabase.from("app_settings").select("*").eq("id", 1).maybeSingle()).data,
+function Discards() {
+  const [exporting, setExporting] = useState(false);
+  const q = useQuery({
+    queryKey: ["discards", "all"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("discards")
+        .select("*, citizens(name, ra)")
+        .order("created_at", { ascending: false })
+        .limit(200);
+      if (error) throw error;
+      return data;
+    },
   });
-}
-function useLatest() {
-  return useQuery({
-    queryKey: ["latest-telemetry"],
-    refetchInterval: 30000,
-    queryFn: async () => (await supabase.from("latest_telemetry").select("*")).data ?? [],
-  });
-}
-
-function Stations({ isAdmin }: { isAdmin: boolean }) {
-  const qc = useQueryClient();
-  const [name, setName] = useState("");
-  const [loc, setLoc] = useState("");
-  const [open, setOpen] = useState<string | null>(null);
-  const stations = useQuery({
-    queryKey: ["stations"],
-    queryFn: async () => (await supabase.from("stations").select("*").order("name")).data ?? [],
-  });
-  const latest = useLatest();
-  const threshold = useSettings().data?.alert_threshold ?? DEFAULT_ALERT_THRESHOLD;
-  async function add(e: React.FormEvent) {
-    e.preventDefault();
-    const { error } = await supabase.from("stations").insert({ name, location: loc });
-    if (error) return void toast.error(error.message);
-    setName("");
-    setLoc("");
-    qc.invalidateQueries({ queryKey: ["stations"] });
-    qc.invalidateQueries({ queryKey: ["stations-min"] });
-  }
-  async function setStatus(id: string, status: string) {
-    const { error } = await supabase.from("stations").update({ status }).eq("id", id);
-    if (error) toast.error(error.message);
-    else qc.invalidateQueries({ queryKey: ["stations"] });
+  async function exportCsv() {
+    setExporting(true);
+    try {
+      const rows = await reportDiscards({});
+      downloadFile(
+        `descartes-${new Date().toISOString().slice(0, 10)}.csv`,
+        toCsv(
+          rows.map((d) => ({
+            data: d.created_at,
+            ra: d.citizens?.ra ?? "",
+            usuario: d.citizens?.name ?? "",
+            estacao: d.stations?.name ?? "",
+            material: d.material,
+            categoria: d.category,
+            confianca: d.confidence,
+            destino: d.destination,
+            pontos: d.points,
+            peso_kg: d.weight_kg,
+            status: d.status,
+          })),
+        ),
+      );
+      toast.success(`${num(rows.length)} descarte(s) exportado(s).`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível exportar.");
+    } finally {
+      setExporting(false);
+    }
   }
   return (
     <Panel
-      title="Ocupação das estações"
-      icon={Building2}
-      tone="green"
+      title="Consulta de descartes · 200 mais recentes"
+      icon={ScrollText}
+      contentClassName="p-0 sm:p-4"
       action={
-        isAdmin ? (
-          <form onSubmit={add} className="flex flex-wrap gap-2">
-            <Input
-              className="h-8 w-36"
-              placeholder="Nome"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-            />
-            <Input
-              className="h-8 w-40"
-              placeholder="Localização"
-              value={loc}
-              onChange={(e) => setLoc(e.target.value)}
-            />
-            <Button size="sm" type="submit">
-              <Plus /> Estação
-            </Button>
-          </form>
-        ) : undefined
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!q.data?.length || exporting}
+          onClick={exportCsv}
+        >
+          {exporting ? <Loader2 className="animate-spin" /> : <Download />} Exportar todos em CSV
+        </Button>
       }
     >
-      {!stations.data?.length ? (
-        <Empty>Nenhuma estação cadastrada.</Empty>
+      {q.isLoading ? (
+        <Empty>
+          <Loader2 className="mx-auto size-5 animate-spin" />
+        </Empty>
+      ) : q.isError ? (
+        <Empty>Não foi possível carregar os descartes.</Empty>
+      ) : !q.data?.length ? (
+        <Empty>Nenhum descarte registrado.</Empty>
+      ) : (
+        <DiscardTable rows={q.data} />
+      )}
+    </Panel>
+  );
+}
+
+function Permissions({ selfId }: { selfId: string }) {
+  const qc = useQueryClient();
+  const fn = useServerFn(listAccounts);
+  const q = useQuery({ queryKey: ["accounts"], queryFn: () => fn() });
+  const [revoking, setRevoking] = useState<{
+    id: string;
+    email: string;
+    role: "admin" | "operador";
+  } | null>(null);
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ["accounts"] });
+    void qc.invalidateQueries({ queryKey: ["activity"] });
+  };
+  async function grant(userId: string, role: "admin" | "operador") {
+    const { error } = await supabase.from("user_roles").insert({ user_id: userId, role });
+    if (error) return void toast.error(dbError(error));
+    toast.success("Permissão concedida.");
+    refresh();
+  }
+  async function revoke() {
+    if (!revoking) return;
+    const { error } = await supabase
+      .from("user_roles")
+      .delete()
+      .eq("user_id", revoking.id)
+      .eq("role", revoking.role);
+    if (error) return void toast.error(dbError(error));
+    toast.success("Permissão removida.");
+    setRevoking(null);
+    refresh();
+  }
+  return (
+    <Panel title="Contas da equipe e permissões" icon={KeyRound} tone="lime">
+      {q.isLoading ? (
+        <Empty>
+          <Loader2 className="mx-auto size-5 animate-spin" />
+        </Empty>
+      ) : q.isError ? (
+        <Empty>Não foi possível carregar as contas.</Empty>
+      ) : !q.data?.length ? (
+        <Empty>Nenhuma conta cadastrada.</Empty>
       ) : (
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Nome</TableHead>
-              <TableHead>Localização</TableHead>
-              <TableHead>Ocupação máx.</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Última atualização</TableHead>
+              <TableHead>E-mail</TableHead>
+              <TableHead>Criada em</TableHead>
+              <TableHead>Papéis</TableHead>
               <TableHead />
             </TableRow>
           </TableHeader>
           <TableBody>
-            {stations.data.map((st) => {
-              const reads = (latest.data ?? []).filter((r) => r.station_id === st.id);
-              const max = reads.length ? Math.max(...reads.map((r) => r.fill_percent ?? 0)) : null;
-              return (
-                <Fragment key={st.id}>
-                  <TableRow>
-                    <TableCell className="font-semibold">{st.name}</TableCell>
-                    <TableCell>{st.location || "—"}</TableCell>
-                    <TableCell className="w-44">
-                      {max == null ? (
-                        <span className="text-muted-foreground">Sem leituras</span>
-                      ) : (
-                        <div className="flex items-center gap-2">
-                          <Progress
-                            value={max}
-                            className="h-2"
-                            indicatorClassName={isAlert(max, threshold) ? "bg-warning" : ""}
-                          />
-                          <span
-                            className={`text-xs font-bold tabular-nums ${isAlert(max, threshold) ? "text-warning-foreground" : "text-primary"}`}
-                          >
-                            {num(max)}%
-                          </span>
-                        </div>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      {isAdmin ? (
-                        <Select value={st.status} onValueChange={(v) => setStatus(st.id, v)}>
-                          <SelectTrigger className="h-8 w-32">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="ativa">Ativa</SelectItem>
-                            <SelectItem value="inativa">Inativa</SelectItem>
-                            <SelectItem value="manutencao">Manutenção</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      ) : (
-                        <Badge variant="outline">{st.status}</Badge>
-                      )}
-                      <span className="ml-2 text-[11px] text-muted-foreground">
-                        {isStationOnline(st.last_seen_at) ? "online" : "sem sinal"}
-                      </span>
-                    </TableCell>
-                    <TableCell>{st.last_seen_at ? dateTime(st.last_seen_at) : "—"}</TableCell>
-                    <TableCell>
+            {q.data.map((u) => (
+              <TableRow key={u.id}>
+                <TableCell>{u.email}</TableCell>
+                <TableCell className="whitespace-nowrap">{dateTime(u.createdAt)}</TableCell>
+                <TableCell className="space-x-1">
+                  {u.roles.length ? (
+                    u.roles.map((r) => <Badge key={r}>{r}</Badge>)
+                  ) : (
+                    <span className="text-xs text-muted-foreground">sem acesso</span>
+                  )}
+                </TableCell>
+                <TableCell className="space-x-1 text-right whitespace-nowrap">
+                  {(["operador", "admin"] as const).map((r) =>
+                    u.roles.includes(r) ? (
                       <Button
+                        key={r}
                         size="sm"
                         variant="ghost"
-                        onClick={() => setOpen(open === st.id ? null : st.id)}
+                        disabled={u.id === selfId && r === "admin"}
+                        title={
+                          u.id === selfId && r === "admin"
+                            ? "Você não pode remover seu próprio acesso de administrador"
+                            : undefined
+                        }
+                        onClick={() => setRevoking({ id: u.id, email: u.email, role: r })}
                       >
-                        Detalhes
+                        Remover {r}
                       </Button>
-                    </TableCell>
-                  </TableRow>
-                  {open === st.id && (
-                    <TableRow key={st.id + "-d"}>
-                      <TableCell colSpan={6} className="bg-muted">
-                        <div className="text-xs">
-                          <div className="mb-1 font-semibold">
-                            ID para os sensores: <code>{st.id}</code>
-                          </div>
-                          {reads.length
-                            ? reads.map((r) => (
-                                <div key={r.id}>
-                                  {DESTINATION_LABEL[r.compartment as Destination]}:{" "}
-                                  {num(r.fill_percent ?? 0)}% · {dateTime(r.recorded_at!)}
-                                </div>
-                              ))
-                            : "Nenhuma leitura de sensor recebida."}
-                        </div>
-                      </TableCell>
-                    </TableRow>
+                    ) : (
+                      <Button key={r} size="sm" variant="outline" onClick={() => grant(u.id, r)}>
+                        Tornar {r}
+                      </Button>
+                    ),
                   )}
-                </Fragment>
-              );
-            })}
+                </TableCell>
+              </TableRow>
+            ))}
           </TableBody>
         </Table>
       )}
+      <AlertDialog open={!!revoking} onOpenChange={(o) => !o && setRevoking(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remover o papel de {revoking?.role}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {revoking?.email} perderá as funções deste papel imediatamente.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void revoke()}>Remover</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Panel>
   );
 }
@@ -446,12 +737,7 @@ function Telemetry({ isAdmin }: { isAdmin: boolean }) {
           telemetria.
         </p>
       </Panel>
-      <Panel
-        title="Histórico de telemetria"
-        icon={Activity}
-        tone="tech"
-        className="lg:col-span-2"
-      >
+      <Panel title="Histórico de telemetria" icon={Activity} tone="tech" className="lg:col-span-2">
         {!history.data?.length ? (
           <Empty>Nenhuma leitura recebida dos sensores.</Empty>
         ) : (
@@ -536,314 +822,5 @@ function Destinations({ rows }: { rows: any[] }) {
         </Table>
       </Panel>
     </div>
-  );
-}
-
-function download(name: string, csv: string) {
-  const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-function Citizens({ rows, isAdmin }: { rows: any[]; isAdmin: boolean }) {
-  const qc = useQueryClient();
-  const [ra, setRa] = useState("");
-  const [name, setName] = useState("");
-  async function add(e: React.FormEvent) {
-    e.preventDefault();
-    const { error } = await supabase.from("citizens").insert({ ra: ra.trim(), name: name.trim() });
-    if (error) return void toast.error(error.message);
-    setRa("");
-    setName("");
-    qc.invalidateQueries({ queryKey: ["citizens"] });
-  }
-  async function toggle(id: string, status: string) {
-    const { error } = await supabase
-      .from("citizens")
-      .update({ status: status === "ativo" ? "bloqueado" : "ativo" })
-      .eq("id", id);
-    if (error) toast.error(error.message);
-    else qc.invalidateQueries({ queryKey: ["citizens"] });
-  }
-  return (
-    <Panel
-      title="Cidadãos cadastrados"
-      icon={UsersRound}
-      tone="lime"
-      action={
-        <form onSubmit={add} className="flex gap-2">
-          <Input
-            className="h-8 w-28"
-            placeholder="ID/RA"
-            value={ra}
-            onChange={(e) => setRa(e.target.value)}
-            required
-          />
-          <Input
-            className="h-8 w-40"
-            placeholder="Nome"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-          />
-          <Button size="sm" type="submit">
-            <Plus /> Cadastrar
-          </Button>
-        </form>
-      }
-    >
-      {!rows.length ? (
-        <Empty>Nenhum cidadão cadastrado.</Empty>
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>ID/RA</TableHead>
-              <TableHead>Nome</TableHead>
-              <TableHead className="text-right">Descartes</TableHead>
-              <TableHead className="text-right">EcoPoints</TableHead>
-              <TableHead>Situação</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((c) => (
-              <TableRow key={c.id}>
-                <TableCell className="font-mono text-xs">{c.ra}</TableCell>
-                <TableCell>{c.name}</TableCell>
-                <TableCell className="text-right">{c.discard_count}</TableCell>
-                <TableCell className="text-right font-bold">{c.points}</TableCell>
-                <TableCell>
-                  {isAdmin ? (
-                    <Button
-                      size="sm"
-                      variant={c.status === "ativo" ? "outline" : "destructive"}
-                      onClick={() => toggle(c.id, c.status)}
-                    >
-                      {c.status}
-                    </Button>
-                  ) : (
-                    <Badge variant="outline">{c.status}</Badge>
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
-    </Panel>
-  );
-}
-
-function Discards() {
-  const q = useQuery({
-    queryKey: ["discards", "all"],
-    queryFn: async () =>
-      (
-        await supabase
-          .from("discards")
-          .select("*, citizens(name, ra)")
-          .order("created_at", { ascending: false })
-          .limit(1000)
-      ).data ?? [],
-  });
-  function exportCsv() {
-    download(
-      `descartes-${new Date().toISOString().slice(0, 10)}.csv`,
-      toCsv(
-        (q.data ?? []).map((d: any) => ({
-          data: d.created_at,
-          ra: d.citizens?.ra ?? "",
-          usuario: d.citizens?.name ?? "",
-          material: d.material,
-          categoria: d.category,
-          confianca: d.confidence,
-          destino: d.destination,
-          pontos: d.points,
-          peso_kg: d.weight_kg,
-          status: d.status,
-        })),
-      ),
-    );
-  }
-  return (
-    <Panel
-      title="Consulta de descartes"
-      icon={ScrollText}
-      tone="default"
-      action={
-        <Button size="sm" variant="outline" disabled={!q.data?.length} onClick={exportCsv}>
-          <Download /> Exportar CSV
-        </Button>
-      }
-    >
-      {!q.data?.length ? (
-        <Empty>Nenhum descarte registrado.</Empty>
-      ) : (
-        <DiscardTable rows={q.data} />
-      )}
-    </Panel>
-  );
-}
-
-function Rules() {
-  const qc = useQueryClient();
-  const rules = useQuery({
-    queryKey: ["rules"],
-    queryFn: async () =>
-      (await supabase.from("material_rules").select("*").order("category")).data ?? [],
-  });
-  async function save(category: string, patch: Record<string, unknown>) {
-    const { error } = await supabase
-      .from("material_rules")
-      .update({ ...patch, updated_at: new Date().toISOString() })
-      .eq("category", category);
-    if (error) toast.error(error.message);
-    else {
-      toast.success("Regra salva.");
-      qc.invalidateQueries();
-    }
-  }
-  return (
-    <Panel title="Regras de pontuação e destino" icon={SlidersHorizontal} tone="green">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Categoria</TableHead>
-            <TableHead>Destino</TableHead>
-            <TableHead>Pontos</TableHead>
-            <TableHead>Preço por kg (R$)</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rules.data?.map((r) => (
-            <TableRow key={r.category}>
-              <TableCell className="font-semibold">{categoryLabel(r.category)}</TableCell>
-              <TableCell>
-                <Select
-                  value={r.destination ?? ""}
-                  onValueChange={(v) => save(r.category, { destination: v })}
-                >
-                  <SelectTrigger className="h-8 w-48">
-                    <SelectValue placeholder="Não configurado" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {DESTINATIONS.map((d) => (
-                      <SelectItem key={d} value={d}>
-                        {DESTINATION_LABEL[d]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </TableCell>
-              <TableCell>
-                <Input
-                  type="number"
-                  min={0}
-                  className="h-8 w-24"
-                  defaultValue={r.points ?? ""}
-                  placeholder="—"
-                  onBlur={(e) =>
-                    e.target.value !== String(r.points ?? "") &&
-                    save(r.category, {
-                      points: e.target.value === "" ? null : Number(e.target.value),
-                    })
-                  }
-                />
-              </TableCell>
-              <TableCell>
-                <Input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  className="h-8 w-28"
-                  defaultValue={r.price_per_kg ?? ""}
-                  placeholder="—"
-                  onBlur={(e) =>
-                    e.target.value !== String(r.price_per_kg ?? "") &&
-                    save(r.category, {
-                      price_per_kg: e.target.value === "" ? null : Number(e.target.value),
-                    })
-                  }
-                />
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      <p className="mt-2 text-[11px] text-muted-foreground">
-        Categorias sem destino e pontos configurados não podem ser registradas no Totem.
-      </p>
-    </Panel>
-  );
-}
-
-function Permissions() {
-  const qc = useQueryClient();
-  const fn = useServerFn(listAccounts);
-  const q = useQuery({ queryKey: ["accounts"], queryFn: () => fn() });
-  async function grant(userId: string, role: "admin" | "operador") {
-    const { error } = await supabase.from("user_roles").insert({ user_id: userId, role });
-    if (error) toast.error(error.message);
-    else qc.invalidateQueries({ queryKey: ["accounts"] });
-  }
-  async function revoke(userId: string, role: "admin" | "operador") {
-    const { error } = await supabase
-      .from("user_roles")
-      .delete()
-      .eq("user_id", userId)
-      .eq("role", role);
-    if (error) toast.error(error.message);
-    else qc.invalidateQueries({ queryKey: ["accounts"] });
-  }
-  return (
-    <Panel title="Contas da equipe e permissões" icon={KeyRound} tone="lime">
-      {q.isError ? (
-        <Empty>Não foi possível carregar as contas.</Empty>
-      ) : !q.data?.length ? (
-        <Empty>Carregando…</Empty>
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>E-mail</TableHead>
-              <TableHead>Criada em</TableHead>
-              <TableHead>Papéis</TableHead>
-              <TableHead />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {q.data.map((u) => (
-              <TableRow key={u.id}>
-                <TableCell>{u.email}</TableCell>
-                <TableCell>{dateTime(u.createdAt)}</TableCell>
-                <TableCell className="space-x-1">
-                  {u.roles.length ? (
-                    u.roles.map((r) => <Badge key={r}>{r}</Badge>)
-                  ) : (
-                    <span className="text-xs text-muted-foreground">sem acesso</span>
-                  )}
-                </TableCell>
-                <TableCell className="space-x-1 text-right">
-                  {(["operador", "admin"] as const).map((r) =>
-                    u.roles.includes(r) ? (
-                      <Button key={r} size="sm" variant="ghost" onClick={() => revoke(u.id, r)}>
-                        Remover {r}
-                      </Button>
-                    ) : (
-                      <Button key={r} size="sm" variant="outline" onClick={() => grant(u.id, r)}>
-                        Tornar {r}
-                      </Button>
-                    ),
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
-    </Panel>
   );
 }

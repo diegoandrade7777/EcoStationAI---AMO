@@ -7,7 +7,15 @@ export type Classification =
   | { ok: true; category: Category; material: string; confidence: number }
   | { ok: false; reason: string };
 
-const GEMINI_MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash"] as const;
+const GEMINI_MODELS = [
+  "gemini-3.8-flash",
+  "gemini-3-flash",
+  "gemini-3-flash-preview",
+  "gemini-2.5-flash",
+] as const;
+
+let cachedWorkingModel: string | null = null;
+
 const LOVABLE_GATEWAY_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
 
 const WASHABLE_CATEGORIES: ReadonlySet<Category> = new Set([
@@ -121,18 +129,14 @@ async function classifyWithGeminiFast(
     return { ok: false, reason: "Formato de imagem inválido." };
   }
 
+  const modelsToTry = cachedWorkingModel
+    ? [cachedWorkingModel, ...GEMINI_MODELS.filter((m) => m !== cachedWorkingModel)]
+    : [...GEMINI_MODELS];
+
   let lastError = "Falha de conexão com a API Gemini.";
 
-  for (const model of GEMINI_MODELS) {
+  for (const model of modelsToTry) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-    const generationConfig: Record<string, unknown> = {
-      temperature: 0.1,
-      maxOutputTokens: 160,
-      responseMimeType: "application/json",
-    };
-    if (model === "gemini-2.5-flash") {
-      generationConfig["thinkingConfig"] = { thinkingBudget: 0 };
-    }
 
     try {
       const res = await fetch(endpoint, {
@@ -149,7 +153,11 @@ async function classifyWithGeminiFast(
               parts: [{ text: "Classifique o resíduo e avalie o dirty_score." }, ...parts],
             },
           ],
-          generationConfig,
+          generationConfig: {
+            temperature: 0.1,
+            maxOutputTokens: 160,
+            responseMimeType: "application/json",
+          },
         }),
         signal: AbortSignal.timeout(12000),
       });
@@ -170,6 +178,10 @@ async function classifyWithGeminiFast(
             reason: `Chave GEMINI_API_KEY recusada (${res.status}): ${apiMsg || "verifique a chave nas Secrets."}`,
           };
         }
+        if (res.status === 404) {
+          lastError = `Modelo ${model} indisponível (404).`;
+          continue;
+        }
         if (res.status === 429) {
           lastError = "Limite gratuito por minuto atingido (429). Aguarde 10 segundos.";
           continue;
@@ -178,6 +190,7 @@ async function classifyWithGeminiFast(
         continue;
       }
 
+      cachedWorkingModel = model;
       const json = JSON.parse(raw) as {
         candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
       };

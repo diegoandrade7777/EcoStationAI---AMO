@@ -26,16 +26,15 @@ const WASHABLE_CATEGORIES: ReadonlySet<Category> = new Set([
 
 const SYSTEM_PROMPT = [
   "Você é o motor de visão computacional do totem EcoStation AI.",
-  "Analise a imagem capturada e identifique o resíduo apresentado para descarte.",
-  "Avalie também o nível real de sujeira/contaminação (dirty_score de 0 a 10).",
+  "Identifique o resíduo na imagem e avalie o nível real de contaminação/sujeira (dirty_score de 0 a 10).",
   "Categorias base válidas (base_category): plastico, metal, vidro, papel, organico, outros.",
   "Regras de dirty_score (0 a 10):",
   "- 0 a 2: item limpo, seco, ou garrafa PET de água com gotículas/condensação transparente (NÃO é sujo).",
   "- 3 a 7: umidade leve, rótulo úmido ou dúvida sem sujeira evidente (NÃO classificar como sujo).",
   "- 8 a 10: APENAS quando houver evidência visual clara e forte de sujeira (restos de comida, gordura, molho, líquido escuro/colorido como refrigerante/café/suco, ou lama).",
-  "Responda SEMPRE com um único objeto JSON válido, sem texto fora do JSON:",
-  '{"detected": true, "base_category": "plastico", "dirty_score": 1, "label": "Garrafa PET", "confidence": 0.92}',
-  "Se não houver nenhum resíduo visível na imagem (apenas pessoa, cadeira, parede ou fundo), responda:",
+  "Responda APENAS com o objeto JSON cru, sem frases introdutórias como 'Here is the JSON requested' e sem crases:",
+  '{"detected": true, "base_category": "metal", "dirty_score": 1, "label": "Lata de alumínio", "confidence": 0.94}',
+  "Se não houver nenhum resíduo visível na imagem, responda apenas:",
   '{"detected": false, "reason": "Nenhum resíduo visível na câmera. Posicione o item diante da lente."}',
 ].join("\n");
 
@@ -57,19 +56,58 @@ function externalHeaders() {
   return h;
 }
 
-function extractJsonCandidate(rawText: string): string {
-  const withoutFences = rawText
-    .trim()
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```$/i, "")
+function extractBalancedJson(rawText: string): string | null {
+  const noFences = rawText
+    .replace(/```(?:json)?/gi, "")
+    .replace(/```/g, "")
     .trim();
 
-  const firstBrace = withoutFences.indexOf("{");
-  const lastBrace = withoutFences.lastIndexOf("}");
-  if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
-    return withoutFences.slice(firstBrace, lastBrace + 1);
+  const start = noFences.indexOf("{");
+  if (start === -1) return null;
+
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+
+  for (let i = start; i < noFences.length; i++) {
+    const ch = noFences[i]!;
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\") {
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (!inString) {
+      if (ch === "{") depth++;
+      else if (ch === "}") {
+        depth--;
+        if (depth === 0) {
+          return noFences.slice(start, i + 1);
+        }
+      }
+    }
   }
-  return withoutFences;
+
+  const lastBrace = noFences.lastIndexOf("}");
+  return lastBrace > start ? noFences.slice(start, lastBrace + 1) : null;
+}
+
+function inferCategoryFromText(text: string): Category | null {
+  const lower = text.toLowerCase();
+  if (/\b(lata|aluminio|alumínio|aco|aço|metal|ferro|cobre)\b/.test(lower)) return "metal";
+  if (/\b(pet|plastico|plástico|garrafa|copo|embalagem|pote|canudo)\b/.test(lower))
+    return "plastico";
+  if (/\b(vidro|conserva|frasco)\b/.test(lower)) return "vidro";
+  if (/\b(papel|papelao|papelão|caixa|jornal|revista|folha)\b/.test(lower)) return "papel";
+  if (/\b(organico|orgânico|fruta|casca|comida|resto|borra)\b/.test(lower)) return "organico";
+  if (/\b(outros|rejeito|isopor|pilha|eletronico|eletrônico)\b/.test(lower)) return "outros";
+  return null;
 }
 
 function parseJsonResult(rawText: string): Classification {
@@ -78,34 +116,33 @@ function parseJsonResult(rawText: string): Classification {
     return { ok: false, reason: "A IA retornou resposta vazia. Tente escanear novamente." };
   }
 
-  const candidate = extractJsonCandidate(trimmed);
+  const jsonSlice = extractBalancedJson(trimmed);
   let parsed: Record<string, unknown> | null = null;
 
-  try {
-    const obj = JSON.parse(candidate) as unknown;
-    if (obj && typeof obj === "object" && !Array.isArray(obj)) {
-      parsed = obj as Record<string, unknown>;
+  if (jsonSlice) {
+    try {
+      const obj = JSON.parse(jsonSlice) as unknown;
+      if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+        parsed = obj as Record<string, unknown>;
+      }
+    } catch {
+      parsed = null;
     }
-  } catch {
-    parsed = null;
   }
 
   if (!parsed) {
-    const lower = trimmed.toLowerCase();
-    for (const guess of ["plastico", "metal", "vidro", "papel", "organico", "outros"]) {
-      const norm = normalizeCategory(guess);
-      if (norm && lower.includes(guess)) {
-        return {
-          ok: true,
-          category: norm,
-          material: trimmed.slice(0, 80),
-          confidence: 0.75,
-        };
-      }
+    const inferred = inferCategoryFromText(trimmed);
+    if (inferred) {
+      return {
+        ok: true,
+        category: inferred,
+        material: trimmed.replace(/^here is the json requested[:\s-]*/i, "").slice(0, 80) || inferred,
+        confidence: 0.78,
+      };
     }
     return {
       ok: false,
-      reason: `Formato inesperado da IA: ${trimmed.slice(0, 120)}`,
+      reason: `Resposta fora do padrão: ${trimmed.slice(0, 120)}`,
     };
   }
 
@@ -117,23 +154,6 @@ function parseJsonResult(rawText: string): Classification {
     return { ok: false, reason: reasonText };
   }
 
-  const rawCat =
-    parsed["base_category"] ??
-    parsed["category"] ??
-    parsed["type"] ??
-    parsed["material_category"] ??
-    parsed["label"];
-  const baseCategory = normalizeCategory(rawCat) ?? "outros";
-
-  const rawConf = Number(parsed["confidence"] ?? 0.88);
-  const confidence =
-    Number.isFinite(rawConf) && rawConf >= 0 && rawConf <= 1 ? rawConf : 0.88;
-
-  const rawDirty = Number(parsed["dirty_score"] ?? parsed["dirt_score"] ?? 0);
-  const dirtyScore = Number.isFinite(rawDirty) ? Math.max(0, Math.min(10, rawDirty)) : 0;
-  const isDirtyRecyclable = WASHABLE_CATEGORIES.has(baseCategory) && dirtyScore >= 8;
-  const category: Category = isDirtyRecyclable ? "reciclavel_sujo" : baseCategory;
-
   const rawLabel =
     typeof parsed["label"] === "string" && parsed["label"].trim()
       ? parsed["label"].trim()
@@ -141,9 +161,34 @@ function parseJsonResult(rawText: string): Classification {
         ? parsed["material"].trim()
         : typeof parsed["item"] === "string" && parsed["item"].trim()
           ? parsed["item"].trim()
-          : baseCategory;
+          : "";
 
-  const cleanLabel = rawLabel.slice(0, 110);
+  const rawCat =
+    parsed["base_category"] ??
+    parsed["category"] ??
+    parsed["categoria"] ??
+    parsed["type"] ??
+    parsed["material_category"] ??
+    rawLabel;
+
+  const baseCategory =
+    normalizeCategory(rawCat) ?? inferCategoryFromText(`${String(rawCat ?? "")} ${rawLabel}`) ?? "outros";
+
+  const rawConf = Number(parsed["confidence"] ?? 0.9);
+  const confidence =
+    Number.isFinite(rawConf) && rawConf >= 0 && rawConf <= 1
+      ? rawConf
+      : rawConf > 1 && rawConf <= 100
+        ? rawConf / 100
+        : 0.9;
+
+  const rawDirty = Number(parsed["dirty_score"] ?? parsed["dirt_score"] ?? 0);
+  const dirtyScore = Number.isFinite(rawDirty) ? Math.max(0, Math.min(10, rawDirty)) : 0;
+  const isDirtyRecyclable = WASHABLE_CATEGORIES.has(baseCategory) && dirtyScore >= 8;
+  const category: Category = isDirtyRecyclable ? "reciclavel_sujo" : baseCategory;
+
+  const baseName = rawLabel || baseCategory;
+  const cleanLabel = baseName.slice(0, 110);
   const material =
     isDirtyRecyclable && !/suj[oa]/i.test(cleanLabel) ? `${cleanLabel} (sujo)` : cleanLabel;
 
@@ -189,7 +234,7 @@ async function classifyWithGeminiFast(
           ],
           generationConfig: {
             temperature: 0.1,
-            maxOutputTokens: 220,
+            maxOutputTokens: 240,
             responseMimeType: "application/json",
           },
         }),
@@ -321,7 +366,7 @@ export const classifyWaste = createServerFn({ method: "POST" })
           body: JSON.stringify({
             model: "google/gemini-3.8-flash",
             temperature: 0.1,
-            max_tokens: 220,
+            max_tokens: 240,
             messages: [
               { role: "system", content: SYSTEM_PROMPT },
               {

@@ -236,7 +236,9 @@ function Totem() {
       : ai.data.online
         ? ai.data.provider === "external-yolo"
           ? "YOLOv8 conectado"
-          : "IA Visão conectada"
+          : ai.data.provider === "gemini-vision"
+            ? "Gemini Visão conectado"
+            : "IA Visão conectada"
         : "IA indisponível";
   const canClassify = !!citizen && citizen.status === "ativo" && !!ai.data?.online && !scanning;
   const canScanCamera = !!stream && canClassify;
@@ -457,7 +459,7 @@ function Totem() {
           )}
           {citizen && !ai.data?.online && (
             <p className="mt-3 rounded-lg bg-tech-soft p-2.5 text-xs leading-relaxed text-tech">
-              O escaneamento fica disponível quando o serviço de IA (Lovable AI Vision ou YOLOv8)
+              O escaneamento fica disponível quando o serviço de IA (Gemini Visão ou YOLOv8)
               estiver conectado.
             </p>
           )}

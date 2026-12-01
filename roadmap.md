@@ -17,3 +17,4 @@
 - [x] Central de notificações, visão operacional e histórico administrativo.
 - [ ] Validar ações autenticadas, persistência, segurança e apresentação em celular/computador.
 - [x] Orientar o próximo passo após o remix: conferir login, permissões e conexão aos registros antes de operar.
+- [x] Visão computacional nativa do Lovable no Totem (usada enquanto o serviço YOLOv8 não estiver configurado).

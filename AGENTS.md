@@ -33,7 +33,7 @@ use the editor.
 - The app is an operational tool: three modules (Totem, Gestão e ESG, Área dos Gestores) under the `_authenticated` layout with a shared AppShell; no institutional/marketing pages.
 - All modules read one shared database; EcoPoint balances use views and filtered ESG analytics use the staff-only `esg_dashboard` aggregate RPC over `discards`, never stored twice or limited by list pagination.
 - Discards are written only through the `confirm_discard` RPC so rules and points are applied server-side.
-- Waste classification only comes from the external AI service (ECOSTATION_AI_URL); telemetry only from `/api/public/telemetry` with TELEMETRY_INGEST_TOKEN — never fabricate results.
+- Waste classification comes from the external AI service when ECOSTATION_AI_URL is set, otherwise from Lovable AI vision through `@lovable.dev/ai-gateway` in `src/lib/ai.functions.ts`, so the Totem works before the YOLO service exists; telemetry only from `/api/public/telemetry` with TELEMETRY_INGEST_TOKEN — never fabricate results.
 - Guided demonstration state stays in memory only, so it can never create records or EcoPoints.
 - Use the global semantic design tokens and Button variants for styling to keep one visual system.
 - Station deletion is blocked once discards or telemetry exist; rule deletion is blocked after use, so deactivation preserves operational history.

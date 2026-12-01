@@ -1,3 +1,9 @@
+import {
+  GatewayError,
+  PaymentRequiredError,
+  RateLimitError,
+  streamResponse,
+} from "@lovable.dev/ai-gateway";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { normalizeCategory, type Category } from "@/lib/ecostation";
@@ -8,8 +14,6 @@ export type Classification =
   | { ok: true; category: Category; material: string; confidence: number }
   | { ok: false; reason: string };
 
-const LOVABLE_GATEWAY_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
-const LOVABLE_VISION_MODEL = "google/gemini-2.5-flash";
 
 function externalBaseUrl(): string | null {
   const url = process.env["ECOSTATION_AI_URL"];
@@ -21,11 +25,6 @@ function externalHeaders(): Record<string, string> {
   const key = process.env["ECOSTATION_AI_KEY"];
   if (key) h["authorization"] = `Bearer ${key}`;
   return h;
-}
-
-function lovableApiKey(): string | null {
-  const key = process.env["LOVABLE_API_KEY"];
-  return key && key.trim().length > 0 ? key.trim() : null;
 }
 
 export function parseVisionJsonPayload(rawText: string): Classification {
@@ -110,80 +109,83 @@ async function classifyWithExternalService(
   }
 }
 
-async function classifyWithLovableGateway(
-  apiKey: string,
-  images: string[],
-): Promise<Classification> {
-  const systemPrompt = [
-    "Você é o motor de visão computacional do totem inteligente EcoStation AI.",
-    "Analise as imagens capturadas da câmera do totem e identifique o resíduo apresentado para descarte.",
-    "Classifique obrigatoriamente em UMA das 6 categorias válidas do sistema:",
-    '- "plastico": garrafas PET, embalagens plásticas, copos descartáveis, tampas, sacolas, potes plásticos.',
-    '- "metal": latas de alumínio, latas de aço, tampas metálicas, embalagens de aerossol vazias.',
-    '- "vidro": garrafas de vidro, potes de conserva, frascos de vidro.',
-    '- "papel": papelão, folhas de papel, caixas, jornais, revistas, embalagens cartonadas limpas.',
-    '- "organico": restos de alimentos, cascas de frutas/legumes, borra de café, folhas.',
-    '- "outros": rejeitos não recicláveis, isopor sujo, embalagens metalizadas mistas, pilhas, eletrônicos.',
-    "Responda EXCLUSIVAMENTE com um objeto JSON válido (sem markdown) no formato:",
-    '{"detected": true, "category": "plastico|metal|vidro|papel|organico|outros", "label": "Nome específico do item em português (ex: Garrafa PET transparente)", "confidence": 0.94}',
-    "Se não houver nenhum resíduo visível na imagem (apenas parede, fundo vazio ou rosto), responda:",
-    '{"detected": false, "reason": "Nenhum resíduo visível na câmera. Posicione o item diante da lente."}',
-  ].join("\n");
+const VISION_INSTRUCTIONS = [
+  "Você é o motor de visão computacional do totem inteligente EcoStation AI.",
+  "Analise as imagens capturadas pela câmera do totem e identifique o resíduo apresentado para descarte.",
+  "Classifique em UMA das 6 categorias válidas do sistema:",
+  '- "plastico": garrafas PET, embalagens plásticas, copos descartáveis, tampas, sacolas, potes plásticos.',
+  '- "metal": latas de alumínio, latas de aço, tampas metálicas, embalagens de aerossol vazias.',
+  '- "vidro": garrafas de vidro, potes de conserva, frascos de vidro.',
+  '- "papel": papelão, folhas de papel, caixas, jornais, revistas, embalagens cartonadas limpas.',
+  '- "organico": restos de alimentos, cascas de frutas/legumes, borra de café, folhas.',
+  '- "outros": rejeitos não recicláveis, isopor sujo, embalagens metalizadas mistas, pilhas, eletrônicos.',
+  'Em "label", dê o nome específico do item em português (ex: Garrafa PET transparente).',
+  'Em "confidence", informe de 0 a 1 o quanto a leitura é segura; não superestime imagens escuras ou ambíguas.',
+  'Se não houver resíduo visível (apenas parede, fundo vazio ou rosto), use "detected": false, "confidence": 0 e explique em "reason" o que a pessoa deve fazer. Caso contrário, deixe "reason" vazio.',
+].join("\n");
 
-  const userContent: Array<
-    | { type: "text"; text: string }
-    | { type: "image_url"; image_url: { url: string } }
-  > = [
-    {
-      type: "text",
-      text: `Analise ${images.length === 1 ? "esta captura" : `estas ${images.length} capturas sequenciais`} do totem e classifique o resíduo.`,
-    },
-    ...images.map((url) => ({
-      type: "image_url" as const,
-      image_url: { url },
-    })),
-  ];
-
+async function classifyWithLovableGateway(images: string[]): Promise<Classification> {
   try {
-    const res = await fetch(LOVABLE_GATEWAY_URL, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${apiKey}`,
+    const stream = await streamResponse({
+      model: "openai/gpt-6-astra",
+      instructions: VISION_INSTRUCTIONS,
+      input: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "input_text",
+              text: `Analise ${images.length === 1 ? "esta captura" : `estas ${images.length} capturas sequenciais`} do totem e classifique o resíduo.`,
+            },
+            ...images.map((image_url) => ({ type: "input_image" as const, image_url })),
+          ],
+        },
+      ],
+      text: {
+        format: {
+          type: "json_schema",
+          name: "classificacao_residuo",
+          strict: true,
+          schema: {
+            type: "object",
+            additionalProperties: false,
+            required: ["detected", "category", "label", "confidence", "reason"],
+            properties: {
+              detected: { type: "boolean" },
+              category: {
+                type: "string",
+                enum: ["plastico", "metal", "vidro", "papel", "organico", "outros"],
+              },
+              label: { type: "string" },
+              confidence: { type: "number" },
+              reason: { type: "string" },
+            },
+          },
+        },
       },
-      body: JSON.stringify({
-        model: LOVABLE_VISION_MODEL,
-        temperature: 0.1,
-        max_tokens: 220,
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userContent },
-        ],
-      }),
-      signal: AbortSignal.timeout(30000),
     });
 
-    if (!res.ok) {
-      if (res.status === 429) {
-        return { ok: false, reason: "Limite de requisições da IA atingido. Tente novamente em instantes." };
-      }
-      if (res.status === 402) {
-        return { ok: false, reason: "Créditos de IA indisponíveis no workspace Lovable." };
-      }
-      return { ok: false, reason: `Gateway de IA respondeu com erro (${res.status}).` };
+    let content = "";
+    for await (const event of stream) {
+      if (event.type === "response.output_text.delta") content += event.delta;
     }
-
-    const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string | null } }>;
-    };
-    const content = data.choices?.[0]?.message?.content;
-    if (!content || typeof content !== "string") {
+    if (!content.trim()) {
       return { ok: false, reason: "A IA não retornou conteúdo de classificação." };
     }
-
     return parseVisionJsonPayload(content);
-  } catch {
-    return { ok: false, reason: "Falha de comunicação com o gateway de visão da IA." };
+  } catch (error) {
+    if (error instanceof RateLimitError) {
+      return { ok: false, reason: "Limite de requisições da IA atingido. Tente novamente em instantes." };
+    }
+    if (error instanceof PaymentRequiredError) {
+      return { ok: false, reason: "Créditos de IA indisponíveis no workspace Lovable." };
+    }
+    if (error instanceof GatewayError) {
+      console.error("Lovable AI vision failed", error.toJSON());
+      return { ok: false, reason: "A visão computacional não conseguiu analisar a imagem. Tente novamente." };
+    }
+    console.error(error);
+    return { ok: false, reason: "Falha ao processar a classificação da imagem." };
   }
 }
 
@@ -203,12 +205,10 @@ export const getAiStatus = createServerFn({ method: "POST" })
       }
     }
 
-    const apiKey = lovableApiKey();
-    if (apiKey) {
-      return { configured: true, online: true, provider: "lovable-vision" };
-    }
-
-    return { configured: false, online: false, provider: "none" };
+    const ready = Boolean(process.env["LOVABLE_API_KEY"]);
+    return ready
+      ? { configured: true, online: true, provider: "lovable-vision" }
+      : { configured: false, online: false, provider: "none" };
   });
 
 export const classifyWaste = createServerFn({ method: "POST" })
@@ -230,13 +230,5 @@ export const classifyWaste = createServerFn({ method: "POST" })
       return classifyWithExternalService(extUrl, data.images);
     }
 
-    const apiKey = lovableApiKey();
-    if (apiKey) {
-      return classifyWithLovableGateway(apiKey, data.images);
-    }
-
-    return {
-      ok: false,
-      reason: "Serviço de IA não configurado (defina LOVABLE_API_KEY ou ECOSTATION_AI_URL).",
-    };
+    return classifyWithLovableGateway(data.images);
   });

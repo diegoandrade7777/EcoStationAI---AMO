@@ -2,62 +2,55 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { normalizeCategory, type Category } from "@/lib/ecostation";
 
-export type AiProvider = "external-yolo" | "gemini-vision" | "lovable-vision" | "none";
-export type AiStatus = { configured: boolean; online: boolean; provider: AiProvider };
+export type AiStatus = { configured: boolean; online: boolean };
 export type Classification =
   | { ok: true; category: Category; material: string; confidence: number }
   | { ok: false; reason: string };
 
-const GEMINI_MODEL = "gemini-3.8-flash";
-const GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 const LOVABLE_GATEWAY_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
+const GEMINI_API_URL =
+  "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+
+const WASHABLE_CATEGORIES: ReadonlySet<Category> = new Set([
+  "plastico",
+  "metal",
+  "vidro",
+  "papel",
+]);
 
 const SYSTEM_PROMPT = [
-  "Você é o motor de visão computacional do totem inteligente EcoStation AI.",
-  "Analise as imagens capturadas da câmera do totem e identifique o resíduo apresentado para descarte.",
-  "Classifique obrigatoriamente em UMA das 7 categorias válidas do sistema:",
-  '- "plastico": garrafas PET limpas, embalagens plásticas limpas, copos descartáveis limpos, tampas, potes plásticos limpos.',
-  '- "metal": latas de alumínio limpas, latas de aço limpas, tampas metálicas.',
-  '- "vidro": garrafas de vidro limpas, potes de conserva limpos, frascos de vidro.',
-  '- "papel": papelão limpo, folhas de papel, caixas, jornais, revistas.',
+  "Você é o motor de visão computacional rápido do totem EcoStation AI.",
+  "Identifique o resíduo na imagem e avalie o nível real de contaminação/sujeira (dirty_score de 0 a 10).",
+  "Categorias base válidas (base_category):",
+  '- "plastico": garrafas PET, embalagens plásticas, copos, tampas, potes.',
+  '- "metal": latas de alumínio, latas de aço, tampas metálicas.',
+  '- "vidro": garrafas de vidro, potes de conserva, frascos.',
+  '- "papel": papelão, folhas de papel, caixas, jornais, revistas.',
   '- "organico": restos de alimentos, cascas de frutas/legumes, borra de café, folhas.',
-  '- "reciclavel_sujo": embalagens ou itens recicláveis (plástico, metal, vidro ou papel) com restos de líquido, alimentos, gordura ou sujeira visível que precisam de lavagem e secagem.',
   '- "outros": rejeitos não recicláveis, isopor sujo, embalagens metalizadas mistas, pilhas, eletrônicos.',
-  "Responda EXCLUSIVAMENTE com um objeto JSON válido no formato:",
-  '{"detected": true, "category": "plastico|metal|vidro|papel|organico|reciclavel_sujo|outros", "label": "Nome específico do item em português (ex: Garrafa PET com resíduo)", "confidence": 0.94}',
-  "Se não houver nenhum resíduo visível na imagem (apenas parede, fundo vazio ou rosto), responda:",
+  "Escala obrigatória para dirty_score (0 a 10):",
+  "- 0 a 2: item limpo, seco, ou garrafa PET de água com gotículas/condensação transparente (NÃO é sujo).",
+  "- 3 a 7: rótulo úmido, amassado ou dúvida sem sujeira evidente (NÃO classificar como sujo).",
+  "- 8 a 10: APENAS quando houver evidência visual clara e forte de sujeira (restos de comida, gordura, molho, líquido escuro/colorido como refrigerante/café/suco, ou lama).",
+  "Responda EXCLUSIVAMENTE com JSON válido:",
+  '{"detected": true, "base_category": "plastico|metal|vidro|papel|organico|outros", "dirty_score": 1, "label": "Nome específico do item em português", "confidence": 0.95}',
+  "Se não houver resíduo visível na imagem, responda:",
   '{"detected": false, "reason": "Nenhum resíduo visível na câmera. Posicione o item diante da lente."}',
 ].join("\n");
 
-function externalBaseUrl(): string | null {
+function externalUrl() {
   const url = process.env["ECOSTATION_AI_URL"];
   return url ? url.replace(/\/+$/, "") : null;
 }
 
-function externalHeaders(): Record<string, string> {
+function externalHeaders() {
   const h: Record<string, string> = { "content-type": "application/json" };
   const key = process.env["ECOSTATION_AI_KEY"];
   if (key) h["authorization"] = `Bearer ${key}`;
   return h;
 }
 
-function geminiApiKey(): string | null {
-  const key = process.env["GEMINI_API_KEY"];
-  return key && key.trim().length > 0 ? key.trim() : null;
-}
-
-function lovableApiKey(): string | null {
-  const key = process.env["LOVABLE_API_KEY"];
-  return key && key.trim().length > 0 ? key.trim() : null;
-}
-
-function parseDataUrl(dataUrl: string): { mimeType: string; data: string } | null {
-  const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(dataUrl);
-  if (!match || !match[1] || !match[2]) return null;
-  return { mimeType: match[1], data: match[2] };
-}
-
-export function parseVisionJsonPayload(rawText: string): Classification {
+function parseJsonResult(rawText: string): Classification {
   const cleaned = rawText
     .trim()
     .replace(/^```(?:json)?\s*/i, "")
@@ -66,7 +59,9 @@ export function parseVisionJsonPayload(rawText: string): Classification {
 
   let parsed: {
     detected?: unknown;
+    base_category?: unknown;
     category?: unknown;
+    dirty_score?: unknown;
     label?: unknown;
     confidence?: unknown;
     reason?: unknown;
@@ -74,251 +69,228 @@ export function parseVisionJsonPayload(rawText: string): Classification {
   try {
     parsed = JSON.parse(cleaned) as typeof parsed;
   } catch {
-    return { ok: false, reason: "Resposta do modelo de visão em formato inválido." };
+    return { ok: false, reason: "Resposta do serviço de IA em formato inesperado." };
   }
 
   if (parsed.detected === false) {
-    const msg =
-      typeof parsed.reason === "string" && parsed.reason.trim()
-        ? parsed.reason.trim()
-        : "Nenhum resíduo identificável foi detectado na imagem. Aproxime o item da câmera.";
-    return { ok: false, reason: msg };
-  }
-
-  const category = normalizeCategory(parsed.category);
-  const confidence = Number(parsed.confidence);
-  if (!category || !Number.isFinite(confidence) || confidence < 0 || confidence > 1) {
-    return { ok: false, reason: "Classificação retornada fora do padrão esperado." };
-  }
-  if (confidence < 0.35) {
     return {
       ok: false,
-      reason: "Confiança insuficiente na leitura. Melhore a iluminação ou aproxime o resíduo.",
+      reason:
+        typeof parsed.reason === "string" && parsed.reason.trim()
+          ? parsed.reason.trim()
+          : "Nenhum resíduo visível na câmera. Posicione o item diante da lente.",
     };
   }
 
-  const material =
+  const baseCategory = normalizeCategory(parsed.base_category ?? parsed.category);
+  const confidence = Number(parsed.confidence);
+  if (!baseCategory || !Number.isFinite(confidence) || confidence < 0 || confidence > 1) {
+    return { ok: false, reason: "Resposta do serviço de IA em formato inesperado." };
+  }
+
+  const rawDirty = Number(parsed.dirty_score);
+  const dirtyScore = Number.isFinite(rawDirty) ? Math.max(0, Math.min(10, rawDirty)) : 0;
+  const isDirtyRecyclable = WASHABLE_CATEGORIES.has(baseCategory) && dirtyScore >= 8;
+  const category: Category = isDirtyRecyclable ? "reciclavel_sujo" : baseCategory;
+
+  const baseLabel =
     typeof parsed.label === "string" && parsed.label.trim()
-      ? parsed.label.trim().slice(0, 120)
-      : category;
+      ? parsed.label.trim().slice(0, 110)
+      : baseCategory;
+  const material =
+    isDirtyRecyclable && !/suj[oa]/i.test(baseLabel) ? `${baseLabel} (sujo)` : baseLabel;
 
   return { ok: true, category, material, confidence };
 }
 
-async function classifyWithExternalService(
-  url: string,
+async function classifyWithGeminiFast(
+  geminiKey: string,
   images: string[],
 ): Promise<Classification> {
-  try {
-    const res = await fetch(`${url}/classify`, {
-      method: "POST",
-      headers: externalHeaders(),
-      body: JSON.stringify({ images }),
-      signal: AbortSignal.timeout(30000),
-    });
-    if (!res.ok) {
-      return { ok: false, reason: `Serviço de IA respondeu com erro (${res.status}).` };
-    }
-    const body = (await res.json()) as {
-      category?: unknown;
-      label?: unknown;
-      confidence?: unknown;
-    };
-    const category = normalizeCategory(body.category);
-    const confidence = Number(body.confidence);
-    if (!category || !Number.isFinite(confidence) || confidence < 0 || confidence > 1) {
-      return { ok: false, reason: "Resposta do serviço de IA em formato inesperado." };
-    }
-    const material =
-      typeof body.label === "string" && body.label.trim()
-        ? body.label.trim().slice(0, 120)
-        : category;
-    return { ok: true, category, material, confidence };
-  } catch {
-    return { ok: false, reason: "Não foi possível contactar o serviço externo de IA." };
-  }
-}
+  const parts = images
+    .map((url) => /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(url))
+    .filter((m): m is RegExpExecArray => !!m && !!m[1] && !!m[2])
+    .map((m) => ({ inlineData: { mimeType: m[1]!, data: m[2]! } }));
 
-async function classifyWithGeminiApi(apiKey: string, images: string[]): Promise<Classification> {
-  const imageParts = images
-    .map(parseDataUrl)
-    .filter((p): p is { mimeType: string; data: string } => p !== null)
-    .map((inlineData) => ({ inlineData }));
-
-  if (imageParts.length === 0) {
-    return { ok: false, reason: "Formato de imagem inválido para envio ao Gemini." };
+  if (parts.length === 0) {
+    return { ok: false, reason: "Formato de imagem inválido." };
   }
 
-  try {
-    const res = await fetch(GEMINI_API_URL, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-goog-api-key": apiKey,
+  const body = JSON.stringify({
+    systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+    contents: [
+      {
+        role: "user",
+        parts: [{ text: "Classifique o resíduo e avalie o dirty_score." }, ...parts],
       },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: SYSTEM_PROMPT }],
-        },
-        contents: [
-          {
-            role: "user",
-            parts: [
-              {
-                text: `Analise ${imageParts.length === 1 ? "esta captura" : `estas ${imageParts.length} capturas sequenciais`} do totem e classifique o resíduo.`,
-              },
-              ...imageParts,
-            ],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.1,
-          maxOutputTokens: 250,
-          responseMimeType: "application/json",
-        },
-      }),
-      signal: AbortSignal.timeout(30000),
-    });
+    ],
+    generationConfig: {
+      temperature: 0.1,
+      maxOutputTokens: 160,
+      responseMimeType: "application/json",
+      thinkingConfig: { thinkingBudget: 0 },
+    },
+  });
 
-    if (!res.ok) {
+  let lastError = "Falha de conexão com a API Gemini.";
+
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const res = await fetch(GEMINI_API_URL, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-goog-api-key": geminiKey,
+        },
+        body,
+        signal: AbortSignal.timeout(12000),
+      });
+
       if (res.status === 429) {
         return {
           ok: false,
-          reason: "Limite gratuito momentâneo da API Gemini atingido. Aguarde alguns segundos.",
+          reason: "Limite gratuito por minuto da API Gemini atingido. Aguarde 10 segundos.",
         };
       }
       if (res.status === 400 || res.status === 403) {
-        return { ok: false, reason: "Chave GEMINI_API_KEY inválida ou sem permissão." };
+        return { ok: false, reason: "Chave GEMINI_API_KEY inválida ou bloqueada." };
       }
-      return { ok: false, reason: `API Gemini respondeu com erro (${res.status}).` };
-    }
+      if (!res.ok) {
+        lastError = `API Gemini respondeu com status ${res.status}.`;
+        if (attempt < 2 && res.status >= 500) {
+          await new Promise((r) => setTimeout(r, 400));
+          continue;
+        }
+        return { ok: false, reason: lastError };
+      }
 
-    const payload = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const text = payload.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) {
-      return { ok: false, reason: "O Gemini não retornou texto na classificação." };
+      const json = (await res.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      const text = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+      return parseJsonResult(text);
+    } catch (err) {
+      const isTimeout = err instanceof Error && err.name === "TimeoutError";
+      lastError = isTimeout
+        ? "Tempo limite excedido ao aguardar a API Gemini. Tente novamente."
+        : "Falha temporária de conexão com a API Gemini.";
+      if (attempt < 2) {
+        await new Promise((r) => setTimeout(r, 400));
+        continue;
+      }
     }
-
-    return parseVisionJsonPayload(text);
-  } catch {
-    return { ok: false, reason: "Falha de conexão com a API do Google Gemini." };
   }
-}
 
-async function classifyWithLovableGateway(
-  apiKey: string,
-  images: string[],
-): Promise<Classification> {
-  const userContent: Array<
-    { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }
-  > = [
-    {
-      type: "text",
-      text: `Analise ${images.length === 1 ? "esta captura" : `estas ${images.length} capturas sequenciais`} do totem e classifique o resíduo.`,
-    },
-    ...images.map((url) => ({
-      type: "image_url" as const,
-      image_url: { url },
-    })),
-  ];
-
-  try {
-    const res = await fetch(LOVABLE_GATEWAY_URL, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        temperature: 0.1,
-        max_tokens: 220,
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: userContent },
-        ],
-      }),
-      signal: AbortSignal.timeout(30000),
-    });
-
-    if (!res.ok) {
-      return { ok: false, reason: `Gateway Lovable respondeu com erro (${res.status}).` };
-    }
-
-    const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string | null } }>;
-    };
-    const content = data.choices?.[0]?.message?.content;
-    if (!content || typeof content !== "string") {
-      return { ok: false, reason: "A IA não retornou conteúdo de classificação." };
-    }
-
-    return parseVisionJsonPayload(content);
-  } catch {
-    return { ok: false, reason: "Falha de comunicação com o gateway de visão da IA." };
-  }
+  return { ok: false, reason: lastError };
 }
 
 export const getAiStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async (): Promise<AiStatus> => {
-    const extUrl = externalBaseUrl();
-    if (extUrl) {
+    const ext = externalUrl();
+    if (ext) {
       try {
-        const res = await fetch(`${extUrl}/health`, {
+        const res = await fetch(`${ext}/health`, {
           headers: externalHeaders(),
           signal: AbortSignal.timeout(4000),
         });
-        return { configured: true, online: res.ok, provider: "external-yolo" };
+        return { configured: true, online: res.ok };
       } catch {
-        return { configured: true, online: false, provider: "external-yolo" };
+        return { configured: true, online: false };
       }
     }
-
-    if (geminiApiKey()) {
-      return { configured: true, online: true, provider: "gemini-vision" };
+    if (process.env["GEMINI_API_KEY"] || process.env["LOVABLE_API_KEY"]) {
+      return { configured: true, online: true };
     }
-
-    if (lovableApiKey()) {
-      return { configured: true, online: true, provider: "lovable-vision" };
-    }
-
-    return { configured: false, online: false, provider: "none" };
+    return { configured: false, online: false };
   });
 
 export const classifyWaste = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { images: string[] }) => {
-    if (!Array.isArray(input.images) || input.images.length < 1 || input.images.length > 4) {
-      throw new Error("Envie entre 1 e 4 imagens para classificação.");
-    }
+    if (!Array.isArray(input.images) || input.images.length < 1 || input.images.length > 4)
+      throw new Error("São necessárias entre 1 e 4 imagens");
     for (const img of input.images) {
-      if (typeof img !== "string" || !img.startsWith("data:image/") || img.length > 2_500_000) {
-        throw new Error("Imagem inválida ou acima do limite permitido.");
-      }
+      if (typeof img !== "string" || !img.startsWith("data:image/") || img.length > 2_500_000)
+        throw new Error("Imagem inválida");
     }
     return input;
   })
   .handler(async ({ data }): Promise<Classification> => {
-    const extUrl = externalBaseUrl();
-    if (extUrl) {
-      return classifyWithExternalService(extUrl, data.images);
+    const ext = externalUrl();
+    if (ext) {
+      try {
+        const res = await fetch(`${ext}/classify`, {
+          method: "POST",
+          headers: externalHeaders(),
+          body: JSON.stringify({ images: data.images }),
+          signal: AbortSignal.timeout(15000),
+        });
+        if (!res.ok)
+          return { ok: false, reason: `Serviço de IA respondeu com erro (${res.status}).` };
+        const body = (await res.json()) as {
+          category?: unknown;
+          label?: unknown;
+          confidence?: unknown;
+        };
+        const category = normalizeCategory(body.category);
+        const confidence = Number(body.confidence);
+        if (!category || !Number.isFinite(confidence) || confidence < 0 || confidence > 1)
+          return { ok: false, reason: "Resposta do serviço de IA em formato inesperado." };
+        const material =
+          typeof body.label === "string" && body.label.trim()
+            ? body.label.trim().slice(0, 120)
+            : category;
+        return { ok: true, category, material, confidence };
+      } catch {
+        return { ok: false, reason: "Não foi possível contactar o serviço de IA." };
+      }
     }
 
-    const gKey = geminiApiKey();
-    if (gKey) {
-      return classifyWithGeminiApi(gKey, data.images);
+    const geminiKey = process.env["GEMINI_API_KEY"]?.trim();
+    if (geminiKey) {
+      return classifyWithGeminiFast(geminiKey, data.images);
     }
 
-    const lKey = lovableApiKey();
-    if (lKey) {
-      return classifyWithLovableGateway(lKey, data.images);
+    const lovableKey = process.env["LOVABLE_API_KEY"]?.trim();
+    if (lovableKey) {
+      try {
+        const res = await fetch(LOVABLE_GATEWAY_URL, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${lovableKey}`,
+          },
+          body: JSON.stringify({
+            model: "google/gemini-2.5-flash",
+            temperature: 0.1,
+            max_tokens: 160,
+            messages: [
+              { role: "system", content: SYSTEM_PROMPT },
+              {
+                role: "user",
+                content: [
+                  { type: "text", text: "Classifique o resíduo e avalie o dirty_score." },
+                  ...data.images.map((url) => ({
+                    type: "image_url" as const,
+                    image_url: { url },
+                  })),
+                ],
+              },
+            ],
+          }),
+          signal: AbortSignal.timeout(15000),
+        });
+        if (!res.ok)
+          return { ok: false, reason: `Gateway de IA respondeu com erro (${res.status}).` };
+        const json = (await res.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        return parseJsonResult(json.choices?.[0]?.message?.content ?? "");
+      } catch {
+        return { ok: false, reason: "Não foi possível contactar o serviço de IA." };
+      }
     }
 
-    return {
-      ok: false,
-      reason: "Serviço de IA não configurado (defina GEMINI_API_KEY nas variáveis de ambiente).",
-    };
+    return { ok: false, reason: "Serviço de IA não configurado." };
   });

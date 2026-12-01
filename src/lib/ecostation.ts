@@ -1,4 +1,12 @@
-export const CATEGORIES = ["plastico", "metal", "vidro", "papel", "organico", "outros"] as const;
+export const CATEGORIES = [
+  "plastico",
+  "metal",
+  "vidro",
+  "papel",
+  "organico",
+  "reciclavel_sujo",
+  "outros",
+] as const;
 export type Category = (typeof CATEGORIES)[number];
 export const CATEGORY_LABEL: Record<Category, string> = {
   plastico: "Plástico",
@@ -6,6 +14,7 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   vidro: "Vidro",
   papel: "Papel",
   organico: "Orgânico",
+  reciclavel_sujo: "Material reciclável sujo",
   outros: "Outros",
 };
 export const DESTINATIONS = ["seco", "lava_seca", "bloqueado"] as const;
@@ -38,170 +47,15 @@ const CATEGORY_ALIASES: Record<string, Category> = {
   organico: "organico",
   orgânico: "organico",
   organic: "organico",
+  reciclavel_sujo: "reciclavel_sujo",
+  "reciclavel sujo": "reciclavel_sujo",
+  "reciclável sujo": "reciclavel_sujo",
+  "material reciclavel sujo": "reciclavel_sujo",
+  "material reciclável sujo": "reciclavel_sujo",
+  sujo: "reciclavel_sujo",
+  dirty: "reciclavel_sujo",
   outros: "outros",
   other: "outros",
   others: "outros",
   trash: "outros",
 };
-export function normalizeCategory(value: unknown): Category | null {
-  if (typeof value !== "string") return null;
-  return CATEGORY_ALIASES[value.trim().toLowerCase()] ?? null;
-}
-
-export function isCategory(value: unknown): value is Category {
-  return typeof value === "string" && (CATEGORIES as readonly string[]).includes(value);
-}
-
-/** Show only the last 3 characters of an ID/RA. */
-export function maskRa(ra: string): string {
-  if (ra.length <= 3) return "•".repeat(ra.length);
-  return "•".repeat(Math.min(ra.length - 3, 6)) + ra.slice(-3);
-}
-
-export function isAlert(fillPercent: number, threshold: number): boolean {
-  return fillPercent >= threshold;
-}
-
-export function isStationOnline(lastSeen: string | null, now = Date.now()): boolean {
-  if (!lastSeen) return false;
-  return now - new Date(lastSeen).getTime() <= STATION_ONLINE_WINDOW_MS;
-}
-
-/** Revenue only exists when both a real weight and a configured price exist. */
-export function revenue(weightKg: number | null, pricePerKg: number | null): number | null {
-  if (weightKg == null || pricePerKg == null) return null;
-  return Math.round(weightKg * pricePerKg * 100) / 100;
-}
-
-export const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-export const num = (n: number, digits = 0) =>
-  n.toLocaleString("pt-BR", { maximumFractionDigits: digits, minimumFractionDigits: digits });
-export const dateTime = (iso: string) =>
-  new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
-
-export function pageHead(title: string, description: string) {
-  return {
-    meta: [
-      { title: `${title} | EcoStation AI` },
-      { name: "description", content: description },
-      { property: "og:title", content: `${title} | EcoStation AI` },
-      { property: "og:description", content: description },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
-    ],
-  };
-}
-
-export function toCsv(rows: Record<string, string | number | null>[]): string {
-  if (rows.length === 0) return "";
-  const headers = Object.keys(rows[0]!);
-  const esc = (v: string | number | null) => {
-    const s = v == null ? "" : String(v);
-    return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  return [
-    headers.join(";"),
-    ...rows.map((r) => headers.map((h) => esc(r[h] ?? null)).join(";")),
-  ].join("\n");
-}
-
-export function categoryLabel(value: string): string {
-  return isCategory(value) ? CATEGORY_LABEL[value] : value;
-}
-
-export const STATION_STATUS = ["ativa", "inativa", "manutencao"] as const;
-export type StationStatus = (typeof STATION_STATUS)[number];
-export const STATION_STATUS_LABEL: Record<string, string> = {
-  ativa: "Ativa",
-  inativa: "Inativa",
-  manutencao: "Manutenção",
-};
-
-export const EQUIPMENT_STATUS = ["operacional", "manutencao", "defeito", "inativo"] as const;
-export type EquipmentStatus = (typeof EQUIPMENT_STATUS)[number];
-export const EQUIPMENT_STATUS_LABEL: Record<string, string> = {
-  operacional: "Operacional",
-  manutencao: "Em manutenção",
-  defeito: "Com defeito",
-  inativo: "Inativo",
-};
-
-/** Days ahead in which an upcoming maintenance already raises an alert. */
-export const MAINTENANCE_WARNING_DAYS = 7;
-
-/** An equipment needs attention when broken, in maintenance, or its next maintenance is due within the warning window. */
-export function maintenanceAlert(
-  status: string,
-  nextMaintenance: string | null,
-  now = new Date(),
-): "defeito" | "manutencao" | "vencida" | "proxima" | null {
-  if (status === "defeito") return "defeito";
-  if (status === "manutencao") return "manutencao";
-  if (status === "inativo" || !nextMaintenance) return null;
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const [y, m, d] = nextMaintenance.split("-").map(Number);
-  const due = new Date(y ?? 0, (m ?? 1) - 1, d ?? 1).getTime();
-  const days = Math.round((due - today) / 86400000);
-  if (days < 0) return "vencida";
-  if (days <= MAINTENANCE_WARNING_DAYS) return "proxima";
-  return null;
-}
-
-export const PERIODS = ["hoje", "7d", "30d", "90d", "ano", "custom"] as const;
-export type Period = (typeof PERIODS)[number];
-export const PERIOD_LABEL: Record<Period, string> = {
-  hoje: "Hoje",
-  "7d": "Últimos 7 dias",
-  "30d": "Últimos 30 dias",
-  "90d": "Últimos 90 dias",
-  ano: "Este ano",
-  custom: "Período personalizado",
-};
-
-/** Inclusive start / exclusive end for a period filter. Custom dates are YYYY-MM-DD. */
-export function periodRange(
-  period: Period,
-  now = new Date(),
-  from?: string,
-  to?: string,
-): { start: Date; end: Date } {
-  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const today = startOfDay(now);
-  const end = new Date(today.getTime() + 86400000);
-  const back = (days: number) => new Date(today.getTime() - (days - 1) * 86400000);
-  switch (period) {
-    case "hoje":
-      return { start: today, end };
-    case "7d":
-      return { start: back(7), end };
-    case "30d":
-      return { start: back(30), end };
-    case "90d":
-      return { start: back(90), end };
-    case "ano":
-      return { start: new Date(now.getFullYear(), 0, 1), end };
-    case "custom": {
-      const parse = (s: string | undefined, fb: Date) => {
-        if (!s) return fb;
-        const [y, m, d] = s.split("-").map(Number);
-        return new Date(y ?? 0, (m ?? 1) - 1, d ?? 1);
-      };
-      const s = parse(from, back(30));
-      const e = parse(to, today);
-      return { start: s, end: new Date(e.getTime() + 86400000) };
-    }
-  }
-}
-
-/** The same-length window immediately before the given one, for period comparison. */
-export function previousRange(r: { start: Date; end: Date }) {
-  const len = r.end.getTime() - r.start.getTime();
-  return { start: new Date(r.start.getTime() - len), end: r.start };
-}
-
-export function validCoords(lat: number | null, lng: number | null): boolean {
-  return lat != null && lng != null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
-}
-
-export const dateOnly = (iso: string | null) =>
-  iso ? new Date(iso.length === 10 ? iso + "T12:00:00" : iso).toLocaleDateString("pt-BR") : "—";

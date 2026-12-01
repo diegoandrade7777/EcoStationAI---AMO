@@ -26,6 +26,7 @@ export type Database = {
           record_id: string | null
           table_name: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_email?: string | null
@@ -56,6 +57,7 @@ export type Database = {
           id: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           alert_threshold?: number
           id?: number
@@ -76,6 +78,7 @@ export type Database = {
           ra: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -107,6 +110,7 @@ export type Database = {
           status: string
           weight_kg: number | null
         }
+        ComputedFields: never
         Insert: {
           category: string
           citizen_id: string
@@ -172,6 +176,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -215,6 +220,7 @@ export type Database = {
           price_per_kg: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           category: string
@@ -247,6 +253,7 @@ export type Database = {
           responsible: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           address?: string
           created_at?: string
@@ -283,6 +290,7 @@ export type Database = {
           recorded_at: string
           station_id: string
         }
+        ComputedFields: never
         Insert: {
           compartment: string
           fill_percent: number
@@ -314,6 +322,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -343,6 +352,7 @@ export type Database = {
           seco_count: number | null
           weight_kg: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       citizen_balances: {
@@ -355,6 +365,7 @@ export type Database = {
           ra: string | null
           status: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       latest_telemetry: {
@@ -365,6 +376,7 @@ export type Database = {
           recorded_at: string | null
           station_id: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "telemetry_readings_station_id_fkey"

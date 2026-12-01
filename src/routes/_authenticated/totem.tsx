@@ -17,6 +17,7 @@ import {
   Award,
   MapPin,
   Leaf,
+  ImageUp,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -50,6 +51,33 @@ export const Route = createFileRoute("/_authenticated/totem")({
 
 type Citizen = { id: string; ra: string; name: string; status: string; points: number };
 
+function fileToResizedDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Não foi possível ler o arquivo de imagem."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Arquivo selecionado não é uma imagem válida."));
+      img.onload = () => {
+        const maxSide = 800;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Falha ao processar imagem no navegador."));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.85));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 function Totem() {
   const qc = useQueryClient();
   const [stationId, setStationId] = useTotemStation();
@@ -64,6 +92,7 @@ function Totem() {
   const [demo, setDemo] = useState(false);
   const [shots, setShots] = useState<string[]>([]);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
 
   const aiStatusFn = useServerFn(getAiStatus);
@@ -95,7 +124,7 @@ function Totem() {
       const s = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 } });
       setStream(s);
     } catch {
-      toast.error("Não foi possível acessar a câmera. Verifique a permissão do navegador.");
+      toast.error("Não foi possível acessar a câmera. Você também pode enviar uma foto.");
     }
   }
 
@@ -157,6 +186,25 @@ function Totem() {
       setScanning(false);
     }
   }
+  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setScanError(null);
+    setResult(null);
+    setScanning(true);
+    try {
+      const dataUrl = await fileToResizedDataUrl(file);
+      setShots([dataUrl]);
+      const res = await classifyFn({ data: { images: [dataUrl] } });
+      if (res.ok) setResult(res);
+      else setScanError(res.reason);
+    } catch (err) {
+      setScanError(err instanceof Error ? err.message : "Falha ao analisar a foto.");
+    } finally {
+      setScanning(false);
+    }
+  }
   async function confirm() {
     if (!citizen || !result) return;
     setSaving(true);
@@ -186,10 +234,12 @@ function Totem() {
     : !ai.data?.configured
       ? "IA não configurada"
       : ai.data.online
-        ? "IA conectada"
+        ? ai.data.provider === "external-yolo"
+          ? "YOLOv8 conectado"
+          : "IA Visão conectada"
         : "IA indisponível";
-  const canScan =
-    !!stream && !!citizen && citizen.status === "ativo" && !!ai.data?.online && !scanning;
+  const canClassify = !!citizen && citizen.status === "ativo" && !!ai.data?.online && !scanning;
+  const canScanCamera = !!stream && canClassify;
 
   return (
     <div className="page-enter space-y-5">
@@ -315,6 +365,12 @@ function Totem() {
           <div className="relative aspect-video overflow-hidden rounded-xl border border-camera/20 bg-camera text-camera-foreground shadow-inner">
             {stream ? (
               <video ref={videoRef} autoPlay playsInline muted className="size-full object-cover" />
+            ) : shots.length === 1 ? (
+              <img
+                src={shots[0]}
+                alt="Imagem enviada para análise"
+                className="size-full object-contain"
+              />
             ) : (
               <div className="grid size-full place-items-center p-6 text-center text-sm">
                 <div>
@@ -323,11 +379,21 @@ function Totem() {
                   </span>
                   <div className="font-bold">Câmera desligada</div>
                   <p className="mt-1 text-xs text-camera-foreground/60">
-                    Ative a câmera para apresentar o resíduo.
+                    Ative a câmera ou envie uma foto do resíduo.
                   </p>
-                  <Button size="sm" variant="hero" className="mt-4" onClick={startCamera}>
-                    <Camera /> Ativar câmera
-                  </Button>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    <Button size="sm" variant="hero" onClick={startCamera}>
+                      <Camera /> Ativar câmera
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={!canClassify}
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      <ImageUp /> Enviar foto
+                    </Button>
+                  </div>
                 </div>
               </div>
             )}
@@ -344,12 +410,12 @@ function Totem() {
                 <span className="scan-beam absolute h-0.5 w-4/5 bg-lime shadow-[0_0_18px_var(--lime)]" />
                 <div className="flex flex-col items-center gap-3 font-bold">
                   <Loader2 className="size-8 animate-spin text-lime" />
-                  Analisando 4 capturas…
+                  Analisando resíduo com IA…
                 </div>
               </div>
             )}
           </div>
-          {shots.length > 0 && (
+          {shots.length > 1 && (
             <div className="mt-3 grid grid-cols-4 gap-2">
               {shots.map((s, i) => (
                 <div key={i} className="relative overflow-hidden rounded-lg border bg-camera">
@@ -361,9 +427,23 @@ function Totem() {
               ))}
             </div>
           )}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handleFileUpload}
+          />
           <div className="mt-4 flex flex-wrap gap-2">
-            <Button variant="hero" onClick={scan} disabled={!canScan}>
+            <Button variant="hero" onClick={scan} disabled={!canScanCamera}>
               <ScanLine /> {scanning ? "Escaneando…" : "Escanear resíduo"}
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={!canClassify}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <ImageUp /> Enviar foto
             </Button>
             <Button variant="outline" onClick={() => setDemo(true)}>
               <PlayCircle /> Demonstração guiada
@@ -372,12 +452,13 @@ function Totem() {
           {!citizen && (
             <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
               <span className="size-1.5 rounded-full bg-warning" />
-              Identifique o cidadão antes de escanear.
+              Identifique o cidadão antes de escanear ou enviar uma foto.
             </p>
           )}
           {citizen && !ai.data?.online && (
             <p className="mt-3 rounded-lg bg-tech-soft p-2.5 text-xs leading-relaxed text-tech">
-              O escaneamento fica disponível quando o serviço de IA (YOLOv8) estiver conectado.
+              O escaneamento fica disponível quando o serviço de IA (Lovable AI Vision ou YOLOv8)
+              estiver conectado.
             </p>
           )}
           {scanError && (

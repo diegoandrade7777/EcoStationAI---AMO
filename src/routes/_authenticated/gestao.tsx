@@ -134,7 +134,8 @@ const CAT_COLOR: Record<string, string> = {
   vidro: "var(--chart-5)",
   papel: "var(--chart-4)",
   organico: "var(--chart-2)",
-  outros: "var(--chart-6)",
+  reciclavel_sujo: "var(--chart-6)",
+  outros: "var(--muted-foreground)",
 };
 const chartConfig = {
   collected: { label: "Materiais", color: "var(--chart-1)" },

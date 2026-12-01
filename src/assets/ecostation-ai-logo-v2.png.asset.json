@@ -1,11 +1,11 @@
 {
-  "version": 1,
   "asset_id": "7d65c3e6-4524-4852-8170-bc206f99e036",
-  "project_id": "917c0717-4b05-491d-ad2e-3487da263662",
-  "url": "/__l5e/assets-v1/7d65c3e6-4524-4852-8170-bc206f99e036/ecostation-ai-logo-v2.png",
-  "r2_key": "a/v1/917c0717-4b05-491d-ad2e-3487da263662/7d65c3e6-4524-4852-8170-bc206f99e036/ecostation-ai-logo-v2.png",
-  "original_filename": "ecostation-ai-logo-v2.png",
-  "size": 77183,
   "content_type": "image/png",
-  "created_at": "2026-11-30T12:20:59Z"
+  "created_at": "2026-11-30T12:20:59Z",
+  "original_filename": "ecostation-ai-logo-v2.png",
+  "project_id": "f52a2b0f-c4cf-4744-9784-2280bbd4e579",
+  "r2_key": "a/v1/f52a2b0f-c4cf-4744-9784-2280bbd4e579/7d65c3e6-4524-4852-8170-bc206f99e036/ecostation-ai-logo-v2.png",
+  "size": 77183,
+  "url": "/__l5e/assets-v1/7d65c3e6-4524-4852-8170-bc206f99e036/ecostation-ai-logo-v2.png",
+  "version": 1
 }

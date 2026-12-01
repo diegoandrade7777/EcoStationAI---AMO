@@ -1,34 +1,5 @@
 {
   "version": "7",
   "dialect": "postgresql",
-  "entries": [
-    {
-      "idx": 0,
-      "version": "7",
-      "when": 1795572365129,
-      "tag": "0000_ecostation_core",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1795572396379,
-      "tag": "0001_ecostation_views",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1796041302129,
-      "tag": "0002_stations_equipment_activity",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1796089222817,
-      "tag": "0003_filtered_esg_analytics",
-      "breakpoints": true
-    }
-  ]
+  "entries": []
 }

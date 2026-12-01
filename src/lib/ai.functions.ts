@@ -25,22 +25,17 @@ const WASHABLE_CATEGORIES: ReadonlySet<Category> = new Set([
 ]);
 
 const SYSTEM_PROMPT = [
-  "Você é o motor de visão computacional rápido do totem EcoStation AI.",
-  "Identifique o resíduo na imagem e avalie o nível real de contaminação/sujeira (dirty_score de 0 a 10).",
-  "Categorias base válidas (base_category):",
-  '- "plastico": garrafas PET, embalagens plásticas, copos, tampas, potes.',
-  '- "metal": latas de alumínio, latas de aço, tampas metálicas.',
-  '- "vidro": garrafas de vidro, potes de conserva, frascos.',
-  '- "papel": papelão, folhas de papel, caixas, jornais, revistas.',
-  '- "organico": restos de alimentos, cascas de frutas/legumes, borra de café, folhas.',
-  '- "outros": rejeitos não recicláveis, isopor sujo, embalagens metalizadas mistas, pilhas, eletrônicos.',
-  "Escala obrigatória para dirty_score (0 a 10):",
+  "Você é o motor de visão computacional do totem EcoStation AI.",
+  "Analise a imagem capturada e identifique o resíduo apresentado para descarte.",
+  "Avalie também o nível real de sujeira/contaminação (dirty_score de 0 a 10).",
+  "Categorias base válidas (base_category): plastico, metal, vidro, papel, organico, outros.",
+  "Regras de dirty_score (0 a 10):",
   "- 0 a 2: item limpo, seco, ou garrafa PET de água com gotículas/condensação transparente (NÃO é sujo).",
-  "- 3 a 7: rótulo úmido, amassado ou dúvida sem sujeira evidente (NÃO classificar como sujo).",
+  "- 3 a 7: umidade leve, rótulo úmido ou dúvida sem sujeira evidente (NÃO classificar como sujo).",
   "- 8 a 10: APENAS quando houver evidência visual clara e forte de sujeira (restos de comida, gordura, molho, líquido escuro/colorido como refrigerante/café/suco, ou lama).",
-  "Responda EXCLUSIVAMENTE com JSON válido:",
-  '{"detected": true, "base_category": "plastico|metal|vidro|papel|organico|outros", "dirty_score": 1, "label": "Nome específico do item em português", "confidence": 0.95}',
-  "Se não houver resíduo visível na imagem, responda:",
+  "Responda SEMPRE com um único objeto JSON válido, sem texto fora do JSON:",
+  '{"detected": true, "base_category": "plastico", "dirty_score": 1, "label": "Garrafa PET", "confidence": 0.92}',
+  "Se não houver nenhum resíduo visível na imagem (apenas pessoa, cadeira, parede ou fundo), responda:",
   '{"detected": false, "reason": "Nenhum resíduo visível na câmera. Posicione o item diante da lente."}',
 ].join("\n");
 
@@ -62,70 +57,95 @@ function externalHeaders() {
   return h;
 }
 
-function extractJsonObject(rawText: string): string {
-  const cleaned = rawText
+function extractJsonCandidate(rawText: string): string {
+  const withoutFences = rawText
     .trim()
     .replace(/^```(?:json)?\s*/i, "")
     .replace(/\s*```$/i, "")
     .trim();
-  const start = cleaned.indexOf("{");
-  const end = cleaned.lastIndexOf("}");
-  if (start !== -1 && end !== -1 && end > start) {
-    return cleaned.slice(start, end + 1);
+
+  const firstBrace = withoutFences.indexOf("{");
+  const lastBrace = withoutFences.lastIndexOf("}");
+  if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+    return withoutFences.slice(firstBrace, lastBrace + 1);
   }
-  return cleaned;
+  return withoutFences;
 }
 
 function parseJsonResult(rawText: string): Classification {
-  const jsonCandidate = extractJsonObject(rawText);
-
-  let parsed: {
-    detected?: unknown;
-    base_category?: unknown;
-    category?: unknown;
-    dirty_score?: unknown;
-    label?: unknown;
-    confidence?: unknown;
-    reason?: unknown;
-  };
-  try {
-    parsed = JSON.parse(jsonCandidate) as typeof parsed;
-  } catch {
-    return { ok: false, reason: "Resposta do serviço de IA em formato inesperado." };
+  const trimmed = rawText.trim();
+  if (!trimmed) {
+    return { ok: false, reason: "A IA retornou resposta vazia. Tente escanear novamente." };
   }
 
-  if (parsed.detected === false) {
+  const candidate = extractJsonCandidate(trimmed);
+  let parsed: Record<string, unknown> | null = null;
+
+  try {
+    const obj = JSON.parse(candidate) as unknown;
+    if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+      parsed = obj as Record<string, unknown>;
+    }
+  } catch {
+    parsed = null;
+  }
+
+  if (!parsed) {
+    const lower = trimmed.toLowerCase();
+    for (const guess of ["plastico", "metal", "vidro", "papel", "organico", "outros"]) {
+      const norm = normalizeCategory(guess);
+      if (norm && lower.includes(guess)) {
+        return {
+          ok: true,
+          category: norm,
+          material: trimmed.slice(0, 80),
+          confidence: 0.75,
+        };
+      }
+    }
     return {
       ok: false,
-      reason:
-        typeof parsed.reason === "string" && parsed.reason.trim()
-          ? parsed.reason.trim()
-          : "Nenhum resíduo visível na câmera. Posicione o item diante da lente.",
+      reason: `Formato inesperado da IA: ${trimmed.slice(0, 120)}`,
     };
   }
 
-  const baseCategory = normalizeCategory(parsed.base_category ?? parsed.category);
-  const rawConfidence = Number(parsed.confidence);
-  const confidence =
-    Number.isFinite(rawConfidence) && rawConfidence >= 0 && rawConfidence <= 1
-      ? rawConfidence
-      : 0.85;
-
-  if (!baseCategory) {
-    return { ok: false, reason: "Resposta do serviço de IA em formato inesperado." };
+  if (parsed["detected"] === false) {
+    const reasonText =
+      typeof parsed["reason"] === "string" && parsed["reason"].trim()
+        ? parsed["reason"].trim()
+        : "Nenhum resíduo visível na câmera. Posicione o item diante da lente.";
+    return { ok: false, reason: reasonText };
   }
 
-  const rawDirty = Number(parsed.dirty_score);
+  const rawCat =
+    parsed["base_category"] ??
+    parsed["category"] ??
+    parsed["type"] ??
+    parsed["material_category"] ??
+    parsed["label"];
+  const baseCategory = normalizeCategory(rawCat) ?? "outros";
+
+  const rawConf = Number(parsed["confidence"] ?? 0.88);
+  const confidence =
+    Number.isFinite(rawConf) && rawConf >= 0 && rawConf <= 1 ? rawConf : 0.88;
+
+  const rawDirty = Number(parsed["dirty_score"] ?? parsed["dirt_score"] ?? 0);
   const dirtyScore = Number.isFinite(rawDirty) ? Math.max(0, Math.min(10, rawDirty)) : 0;
   const isDirtyRecyclable = WASHABLE_CATEGORIES.has(baseCategory) && dirtyScore >= 8;
   const category: Category = isDirtyRecyclable ? "reciclavel_sujo" : baseCategory;
 
-  const baseLabel =
-    typeof parsed.label === "string" && parsed.label.trim()
-      ? parsed.label.trim().slice(0, 110)
-      : baseCategory;
+  const rawLabel =
+    typeof parsed["label"] === "string" && parsed["label"].trim()
+      ? parsed["label"].trim()
+      : typeof parsed["material"] === "string" && parsed["material"].trim()
+        ? parsed["material"].trim()
+        : typeof parsed["item"] === "string" && parsed["item"].trim()
+          ? parsed["item"].trim()
+          : baseCategory;
+
+  const cleanLabel = rawLabel.slice(0, 110);
   const material =
-    isDirtyRecyclable && !/suj[oa]/i.test(baseLabel) ? `${baseLabel} (sujo)` : baseLabel;
+    isDirtyRecyclable && !/suj[oa]/i.test(cleanLabel) ? `${cleanLabel} (sujo)` : cleanLabel;
 
   return { ok: true, category, material, confidence };
 }
@@ -169,7 +189,7 @@ async function classifyWithGeminiFast(
           ],
           generationConfig: {
             temperature: 0.1,
-            maxOutputTokens: 200,
+            maxOutputTokens: 220,
             responseMimeType: "application/json",
           },
         }),
@@ -301,7 +321,7 @@ export const classifyWaste = createServerFn({ method: "POST" })
           body: JSON.stringify({
             model: "google/gemini-3.8-flash",
             temperature: 0.1,
-            max_tokens: 200,
+            max_tokens: 220,
             messages: [
               { role: "system", content: SYSTEM_PROMPT },
               {

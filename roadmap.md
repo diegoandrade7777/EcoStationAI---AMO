@@ -8,3 +8,11 @@
 - [ ] Integração Python/YOLOv8 — depende do serviço e do best.pt.
 - [ ] Sensores IoT — depende dos dispositivos reais.
 - [x] Reformulação visual completa com a logo e paleta oficiais, sem alterar regras, dados ou integrações.
+- [ ] Atualização: nova logo transparente e fundo verde-claro em todas as telas.
+- [ ] Dashboard ESG: filtros, indicadores reais, gráficos, comparação e exportações PDF/CSV.
+- [ ] Estações: edição completa, exclusão segura, pesquisas, filtros, detalhes e mapa real.
+- [ ] Equipamentos: cadastro, edição, consulta, remoção e alertas de manutenção.
+- [ ] Cidadãos: pesquisa, histórico e saldos; permissões seguras da equipe.
+- [ ] Regras: cadastro, edição, remoção segura e ativação integrada ao Totem.
+- [ ] Central de notificações, visão operacional e histórico administrativo.
+- [ ] Validar ações autenticadas, persistência, segurança e apresentação em celular/computador.

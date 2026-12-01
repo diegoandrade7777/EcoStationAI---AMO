@@ -406,6 +406,15 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      esg_dashboard: {
+        Args: {
+          _end: string
+          _start: string
+          _station_id?: string
+          _timezone?: string
+        }
+        Returns: Json
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

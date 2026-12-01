@@ -1,9 +1,9 @@
-import logo from "@/assets/ecostation-ai-logo.png.asset.json";
+import logo from "@/assets/ecostation-ai-logo-v2.png.asset.json";
 import { cn } from "@/lib/utils";
 
 export function BrandLogo({ className }: { className?: string }) {
   return (
-    <span className={cn("inline-flex shrink-0 overflow-hidden rounded-lg bg-logo", className)}>
+    <span className={cn("inline-flex shrink-0 overflow-hidden rounded-lg bg-forest", className)}>
       <img
         src={logo.url}
         alt="EcoStation AI"

@@ -1,24 +1,39 @@
-# Remix of EcoStationAI (74)
+♻️ EcoStation AI – Smart Reciclagem em Etapas
 
-Implement exactly the screenshot and nothing else
+Projeto Integrador A3 – Engenharia e Projeto de Software
 
-This project was built with [Lovable](https://lovable.dev).
+Universidade Anhembi Morumbi | Grupo Ânima Educação
 
-## Build with Lovable
+Professora Orientadora: Cássia Assis
 
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/f52a2b0f-c4cf-4744-9784-2280bbd4e579).
+👥 Integrantes do Grupo
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+Diego Oliveira Andrade
 
-## Development
+Yago Ribeiro Cavden
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+📝 Descrição Curta do Projeto
 
-```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
-```
+O EcoStation AI é um ecossistema inteligente de reciclagem urbana projetado para aumentar as taxas de reaproveitamento de resíduos recicláveis nas cidades e praias.
+
+O sistema combina Reconhecimento Facial (para autenticação rápida e sem atrito do cidadão), Visão Computacional via YOLOv8 (para triagem seletiva em 6 compartimentos e identificação de resíduos sujos/contaminados) e Monitoramento IoT (envio preditivo de rotas de coleta ao atingir 70% de capacidade). Resíduos contaminados são direcionados automaticamente para um Hub Lava & Seca Centralizado, evitando o descarte desnecessário em aterros sanitários e promovendo a economia circular impulsionada por gamificação urbana.
+
+🔗 Links do Projeto
+
+🚀 MVP & Motor de IA (Google Colab / Python): Link da Simulação do MVP: https://colab.research.google.com/drive/1OknIKgPQvTujuky4Za3exLFrx0vjH9AY?usp=sharing
+
+📋 Quadro de Gestão Ágil (Trello): Quadro de Backlog EcoStation AI https://trello.com/invite/b/6ad6ca30d1b59934ca3a0b03/ATTIb6bfe04d9f258d60f4d83cc1ea381549AEF291C1/ecostation-ai-a3
+
+🛠️ Tecnologias Utilizadas
+
+Linguagem & Motor de IA: Python 3, OpenCV, YOLOv8 (Visão Computacional)
+
+Biometria Facial: DeepFace / FaceNet API
+
+Ambiente de Execução: Google Colab / Jupyter Notebook
+
+Prototipagem & Interface: Figma / Web Dashboard
+
+Gestão Ágil: Trello (Product Backlog & Kanban)
+
+Banco de Dados (Conceitual): Firebase / Supabase

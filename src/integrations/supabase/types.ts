@@ -100,6 +100,7 @@ export type Database = {
           category: string
           citizen_id: string
           confidence: number
+          confirmation_id: string | null
           created_at: string
           destination: string
           id: string
@@ -115,6 +116,7 @@ export type Database = {
           category: string
           citizen_id: string
           confidence: number
+          confirmation_id?: string | null
           created_at?: string
           destination: string
           id?: string
@@ -129,6 +131,7 @@ export type Database = {
           category?: string
           citizen_id?: string
           confidence?: number
+          confirmation_id?: string | null
           created_at?: string
           destination?: string
           id?: string
@@ -152,6 +155,13 @@ export type Database = {
             columns: ["citizen_id"]
             isOneToOne: false
             referencedRelation: "citizens"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "discards_citizen_id_fkey"
+            columns: ["citizen_id"]
+            isOneToOne: false
+            referencedRelation: "ecopoint_wallets"
             referencedColumns: ["id"]
           },
           {
@@ -238,6 +248,212 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      reward_categories: {
+        Row: {
+          id: string
+          name: string
+        }
+        ComputedFields: never
+        Insert: {
+          id: string
+          name: string
+        }
+        Update: {
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
+      reward_events: {
+        Row: {
+          action: string
+          actor_id: string
+          created_at: string
+          id: string
+          redemption_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_id: string
+          created_at?: string
+          id?: string
+          redemption_id: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string
+          created_at?: string
+          id?: string
+          redemption_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reward_events_redemption_id_fkey"
+            columns: ["redemption_id"]
+            isOneToOne: false
+            referencedRelation: "reward_redemptions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reward_redemptions: {
+        Row: {
+          cancelled_at: string | null
+          category_id: string
+          citizen_id: string
+          code: string
+          conditions: string
+          created_at: string
+          discount_brl: number | null
+          expires_at: string | null
+          id: string
+          operator_id: string
+          points: number
+          request_id: string
+          reward_id: string
+          reward_title: string
+          station_id: string | null
+          status: string
+          used_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          cancelled_at?: string | null
+          category_id: string
+          citizen_id: string
+          code?: string
+          conditions: string
+          created_at?: string
+          discount_brl?: number | null
+          expires_at?: string | null
+          id?: string
+          operator_id: string
+          points: number
+          request_id: string
+          reward_id: string
+          reward_title: string
+          station_id?: string | null
+          status?: string
+          used_at?: string | null
+        }
+        Update: {
+          cancelled_at?: string | null
+          category_id?: string
+          citizen_id?: string
+          code?: string
+          conditions?: string
+          created_at?: string
+          discount_brl?: number | null
+          expires_at?: string | null
+          id?: string
+          operator_id?: string
+          points?: number
+          request_id?: string
+          reward_id?: string
+          reward_title?: string
+          station_id?: string | null
+          status?: string
+          used_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reward_redemptions_citizen_id_fkey"
+            columns: ["citizen_id"]
+            isOneToOne: false
+            referencedRelation: "citizen_balances"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reward_redemptions_citizen_id_fkey"
+            columns: ["citizen_id"]
+            isOneToOne: false
+            referencedRelation: "citizens"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reward_redemptions_citizen_id_fkey"
+            columns: ["citizen_id"]
+            isOneToOne: false
+            referencedRelation: "ecopoint_wallets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reward_redemptions_reward_id_fkey"
+            columns: ["reward_id"]
+            isOneToOne: false
+            referencedRelation: "rewards"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reward_redemptions_station_id_fkey"
+            columns: ["station_id"]
+            isOneToOne: false
+            referencedRelation: "stations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rewards: {
+        Row: {
+          active: boolean
+          authorized_operation: boolean
+          category_id: string
+          conditions: string
+          cost_points: number
+          created_at: string
+          description: string
+          discount_brl: number | null
+          id: string
+          image_url: string | null
+          stock: number
+          title: string
+          updated_at: string
+          validity_days: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          authorized_operation?: boolean
+          category_id: string
+          conditions?: string
+          cost_points?: number
+          created_at?: string
+          description?: string
+          discount_brl?: number | null
+          id?: string
+          image_url?: string | null
+          stock?: number
+          title: string
+          updated_at?: string
+          validity_days?: number | null
+        }
+        Update: {
+          active?: boolean
+          authorized_operation?: boolean
+          category_id?: string
+          conditions?: string
+          cost_points?: number
+          created_at?: string
+          description?: string
+          discount_brl?: number | null
+          id?: string
+          image_url?: string | null
+          stock?: number
+          title?: string
+          updated_at?: string
+          validity_days?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rewards_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "reward_categories"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       stations: {
         Row: {
@@ -366,6 +582,67 @@ export type Database = {
           status: string | null
         }
         ComputedFields: never
+        Insert: {
+          created_at?: string | null
+          discard_count?: never
+          id?: string | null
+          name?: string | null
+          points?: never
+          ra?: string | null
+          status?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          discard_count?: never
+          id?: string | null
+          name?: string | null
+          points?: never
+          ra?: string | null
+          status?: string | null
+        }
+        Relationships: []
+      }
+      ecopoint_movements: {
+        Row: {
+          amount: number | null
+          citizen_id: string | null
+          created_at: string | null
+          description: string | null
+          id: string | null
+          kind: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      ecopoint_wallets: {
+        Row: {
+          balance: number | null
+          earned: number | null
+          id: string | null
+          name: string | null
+          ra: string | null
+          spent: number | null
+          status: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          balance?: never
+          earned?: never
+          id?: string | null
+          name?: string | null
+          ra?: string | null
+          spent?: never
+          status?: string | null
+        }
+        Update: {
+          balance?: never
+          earned?: never
+          id?: string | null
+          name?: string | null
+          ra?: string | null
+          spent?: never
+          status?: string | null
+        }
         Relationships: []
       }
       latest_telemetry: {
@@ -389,35 +666,68 @@ export type Database = {
       }
     }
     Functions: {
-      confirm_discard: {
-        Args: {
-          _category: string
-          _citizen_id: string
-          _confidence: number
-          _material: string
-          _station_id: string
-        }
-        Returns: {
-          category: string
-          citizen_id: string
-          confidence: number
-          created_at: string
-          destination: string
-          id: string
-          material: string
-          operator_id: string
-          points: number
-          station_id: string | null
-          status: string
-          weight_kg: number | null
-        }
-        SetofOptions: {
-          from: "*"
-          to: "discards"
-          isOneToOne: true
-          isSetofReturn: false
-        }
-      }
+      confirm_discard:
+        | {
+            Args: {
+              _category: string
+              _citizen_id: string
+              _confidence: number
+              _material: string
+              _station_id: string
+            }
+            Returns: {
+              category: string
+              citizen_id: string
+              confidence: number
+              confirmation_id: string | null
+              created_at: string
+              destination: string
+              id: string
+              material: string
+              operator_id: string
+              points: number
+              station_id: string | null
+              status: string
+              weight_kg: number | null
+            }
+            SetofOptions: {
+              from: "*"
+              to: "discards"
+              isOneToOne: true
+              isSetofReturn: false
+            }
+          }
+        | {
+            Args: {
+              _category: string
+              _citizen_id: string
+              _confidence: number
+              _confirmation_id: string
+              _material: string
+              _station_id: string
+            }
+            Returns: {
+              category: string
+              citizen_id: string
+              confidence: number
+              confirmation_id: string | null
+              created_at: string
+              destination: string
+              id: string
+              material: string
+              operator_id: string
+              points: number
+              station_id: string | null
+              status: string
+              weight_kg: number | null
+            }
+            SetofOptions: {
+              from: "*"
+              to: "discards"
+              isOneToOne: true
+              isSetofReturn: false
+            }
+          }
       esg_dashboard: {
         Args: {
           _end: string
@@ -435,6 +745,71 @@ export type Database = {
         Returns: boolean
       }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
+      manage_redemption: {
+        Args: { _action: string; _code: string }
+        Returns: {
+          cancelled_at: string | null
+          category_id: string
+          citizen_id: string
+          code: string
+          conditions: string
+          created_at: string
+          discount_brl: number | null
+          expires_at: string | null
+          id: string
+          operator_id: string
+          points: number
+          request_id: string
+          reward_id: string
+          reward_title: string
+          station_id: string | null
+          status: string
+          used_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "reward_redemptions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      redeem_reward: {
+        Args: {
+          _citizen_id: string
+          _request_id: string
+          _reward_id: string
+          _station_id?: string
+        }
+        Returns: {
+          cancelled_at: string | null
+          category_id: string
+          citizen_id: string
+          code: string
+          conditions: string
+          created_at: string
+          discount_brl: number | null
+          expires_at: string | null
+          id: string
+          operator_id: string
+          points: number
+          request_id: string
+          reward_id: string
+          reward_title: string
+          station_id: string | null
+          status: string
+          used_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "reward_redemptions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      rewards_dashboard: {
+        Args: { _end: string; _start: string; _station_id?: string }
+        Returns: Json
+      }
     }
     Enums: {
       app_role: "admin" | "operador"

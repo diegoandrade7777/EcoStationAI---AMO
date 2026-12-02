@@ -26,8 +26,11 @@ export function useEquipment() {
 export function useSettings() {
   return useQuery({
     queryKey: ["settings"],
-    queryFn: async () =>
-      (await supabase.from("app_settings").select("*").eq("id", 1).maybeSingle()).data,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("app_settings").select("*").eq("id", 1).maybeSingle();
+      if (error) throw error;
+      return data;
+    },
   });
 }
 
@@ -35,7 +38,11 @@ export function useLatest() {
   return useQuery({
     queryKey: ["latest-telemetry"],
     refetchInterval: 30000,
-    queryFn: async () => (await supabase.from("latest_telemetry").select("*")).data ?? [],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("latest_telemetry").select("*");
+      if (error) throw error;
+      return data ?? [];
+    },
   });
 }
 

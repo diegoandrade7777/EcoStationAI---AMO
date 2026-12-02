@@ -198,4 +198,99 @@ function RewardEditDialog({
       cost_points: Number(costPoints),
       stock: Number(stock),
       discount_brl: reward.discount_brl,
-      validity_days: validityDays ? Number(validityDays)
+      validity_days: validityDays ? Number(validityDays) : null,
+      active,
+      authorized_operation: authorized,
+    });
+    if (!parsed.success) {
+      return void toast.error(parsed.error.issues[0]?.message ?? "Verifique os campos.");
+    }
+    setSaving(true);
+    const { error } = await supabase
+      .from("rewards")
+      .update(parsed.data)
+      .eq("id", reward.id);
+    setSaving(false);
+    if (error) return void toast.error(dbError(error));
+    toast.success("Recompensa atualizada.");
+    onSaved();
+    onClose();
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Configurar recompensa</DialogTitle>
+          <DialogDescription>
+            Defina estoque, pontuação mínima ({MIN_REWARD_POINTS} pts) e autorização operacional para
+            liberar no Totem.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={(e) => void save(e)} className="space-y-3 text-sm">
+          <div>
+            <label className="mb-1 block text-xs font-bold text-forest">Título</label>
+            <Input value={title} onChange={(e) => setTitle(e.target.value)} required />
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <label className="mb-1 block text-xs font-bold text-forest">Custo (pts)</label>
+              <Input
+                type="number"
+                min={MIN_REWARD_POINTS}
+                value={costPoints}
+                onChange={(e) => setCostPoints(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold text-forest">Estoque</label>
+              <Input
+                type="number"
+                min={0}
+                value={stock}
+                onChange={(e) => setStock(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold text-forest">Validade (dias)</label>
+              <Input
+                type="number"
+                min={1}
+                max={3650}
+                value={validityDays}
+                onChange={(e) => setValidityDays(e.target.value)}
+              />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-bold text-forest">Condições de uso</label>
+            <Input
+              value={conditions}
+              onChange={(e) => setConditions(e.target.value)}
+              placeholder="Ex.: Operação autorizada no simpósio."
+              required
+            />
+          </div>
+          <div className="flex items-center justify-between rounded-lg border p-2.5">
+            <span className="text-xs font-bold text-forest">Operação autorizada</span>
+            <Switch checked={authorized} onCheckedChange={setAuthorized} />
+          </div>
+          <div className="flex items-center justify-between rounded-lg border p-2.5">
+            <span className="text-xs font-bold text-forest">Ativa para resgate no Totem</span>
+            <Switch checked={active} onCheckedChange={setActive} />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? <Loader2 className="animate-spin" /> : "Salvar"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

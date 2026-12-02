@@ -15,6 +15,7 @@ import {
   CircleDollarSign,
   Download,
   Gauge,
+  Gift,
   History,
   KeyRound,
   LayoutDashboard,

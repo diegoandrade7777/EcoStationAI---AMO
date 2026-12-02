@@ -1,11 +1,21 @@
 import type { ReactNode } from "react";
 import { Link, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ScanLine, BarChart3, ShieldCheck, LogOut, Wifi, WifiOff } from "lucide-react";
+import {
+  ScanLine,
+  BarChart3,
+  ShieldCheck,
+  LogOut,
+  Wifi,
+  WifiOff,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { useTotemStation } from "@/hooks/use-station";
 import { isStationOnline } from "@/lib/ecostation";
+import { toggleSoundEnabled, useSoundEnabled } from "@/lib/sound";
 import { BrandLogo } from "@/components/ecostation/brand-logo";
 import { NotificationBell } from "@/components/ecostation/notifications";
 
@@ -20,6 +30,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [stationId] = useTotemStation();
+  const soundOn = useSoundEnabled();
   const station = useQuery({
     queryKey: ["station", stationId],
     enabled: !!stationId && ctx.roles.length > 0,
@@ -73,6 +84,23 @@ export function AppShell({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className="flex shrink-0 items-center gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => toggleSoundEnabled()}
+              aria-label={soundOn ? "Desativar som do totem" : "Ativar som do totem"}
+              className="gap-1.5 border border-primary-foreground/15 bg-primary-foreground/5 text-[11px] font-semibold text-primary-foreground hover:bg-primary-foreground/15 hover:text-primary-foreground"
+            >
+              {soundOn ? (
+                <Volume2 className="size-3.5 text-lime" />
+              ) : (
+                <VolumeX className="size-3.5 text-primary-foreground/60" />
+              )}
+              <span className="hidden sm:inline">
+                {soundOn ? "Som ligado" : "Som desligado"}
+              </span>
+            </Button>
             <div
               className="hidden items-center gap-2 rounded-lg border border-primary-foreground/15 bg-primary-foreground/5 px-3 py-2 text-[11px] font-semibold xl:flex"
               title="Status da estação deste totem"

@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- loosely typed rows from joined views */
+import { RewardsManager } from "@/components/ecostation/rewards-manager";
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -104,6 +105,7 @@ const TABS = [
   { id: "descartes", label: "Descartes", icon: ScrollText, admin: false },
   { id: "destino", label: "Destino e receita", icon: CircleDollarSign, admin: false },
   { id: "regras", label: "Regras", icon: SlidersHorizontal, admin: true },
+  { id: "recompensas", label: "Recompensas", icon: Gift, admin: true },
   { id: "permissoes", label: "Permissões", icon: KeyRound, admin: true },
   { id: "atividades", label: "Atividades", icon: History, admin: true },
 ] as const;
@@ -177,6 +179,9 @@ function Gestores() {
         </TabsContent>
         {isAdmin && (
           <>
+            <TabsContent value="recompensas" className="mt-3">
+  <RewardsManager />
+</TabsContent>
             <TabsContent value="regras" className="mt-3">
               <RulesManager />
             </TabsContent>

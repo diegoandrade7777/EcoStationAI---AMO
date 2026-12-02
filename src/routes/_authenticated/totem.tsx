@@ -70,7 +70,7 @@ function fileToResizedDataUrl(file: File): Promise<string> {
           return;
         }
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.75));
+        resolve(canvas.toDataURL("image/jpeg", 0.78));
       };
       img.src = String(reader.result);
     };
@@ -111,6 +111,14 @@ function Totem() {
     queryKey: ["rules"],
     queryFn: async () => (await supabase.from("material_rules").select("*")).data ?? [],
   });
+
+  useEffect(() => {
+    if (!stationId && stations.data && stations.data.length > 0) {
+      const first = stations.data[0];
+      if (first) setStationId(first.id);
+    }
+  }, [stationId, stations.data, setStationId]);
+
   const rule = result ? rules.data?.find((r) => r.category === result.category) : undefined;
   const ruleReady = !!rule && rule.destination != null && rule.points != null;
 
@@ -160,10 +168,10 @@ function Totem() {
     const v = videoRef.current;
     if (!v || !v.videoWidth) return null;
     const c = document.createElement("canvas");
-    c.width = 480;
-    c.height = Math.round((480 * v.videoHeight) / v.videoWidth);
+    c.width = 512;
+    c.height = Math.round((512 * v.videoHeight) / v.videoWidth);
     c.getContext("2d")!.drawImage(v, 0, 0, c.width, c.height);
-    return c.toDataURL("image/jpeg", 0.72);
+    return c.toDataURL("image/jpeg", 0.78);
   }
 
   async function scan() {
@@ -206,10 +214,15 @@ function Totem() {
 
   async function confirm() {
     if (!citizen || !result) return;
+    const targetStationId = stationId ?? stations.data?.[0]?.id;
+    if (!targetStationId) {
+      toast.error("Cadastre ou selecione uma estação antes de confirmar o descarte.");
+      return;
+    }
     setSaving(true);
     const { data, error } = await supabase.rpc("confirm_discard", {
       _citizen_id: citizen.id,
-      _station_id: stationId as string,
+      _station_id: targetStationId,
       _category: result.category,
       _material: result.material,
       _confidence: result.confidence,
@@ -491,6 +504,11 @@ function Totem() {
                   </div>
                 </div>
               </div>
+              {result.reasoning && (
+                <p className="rounded-lg bg-muted/60 p-2.5 text-xs leading-relaxed text-muted-foreground">
+                  {result.reasoning}
+                </p>
+              )}
               <div className="space-y-0.5">
                 <Row
                   icon={Cpu}

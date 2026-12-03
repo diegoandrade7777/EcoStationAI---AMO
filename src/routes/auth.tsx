@@ -163,9 +163,8 @@ function AuthPage() {
                   id="pw"
                   type="password"
                   required
-                  minLength={8}
                   className="pl-9"
-                  placeholder="Mínimo de 8 caracteres"
+                  placeholder="Digite sua senha"
                   autoComplete={mode === "in" ? "current-password" : "new-password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}

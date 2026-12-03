@@ -1,6 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- server-side Supabase queries and metadata */
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import {
+  DEFAULT_DESTINATION_BY_CATEGORY,
+  DEFAULT_POINTS_BY_CATEGORY,
+  type Category,
+} from "@/lib/ecostation";
 
 export type TotemCitizen = {
   id: string;
@@ -187,11 +192,50 @@ async function assertCitizenAccess(
   }
 }
 
+async function ensureDefaultMaterialRules(supabaseAdmin: any): Promise<void> {
+  const { data: existing } = await supabaseAdmin
+    .from("material_rules")
+    .select("category,destination,points,active");
+
+  const map = new Map<string, { destination: string | null; points: number | null; active: boolean }>();
+  for (const row of (existing ?? []) as Array<{
+    category: string;
+    destination: string | null;
+    points: number | null;
+    active: boolean;
+  }>) {
+    map.set(row.category, row);
+  }
+
+  for (const cat of Object.keys(DEFAULT_DESTINATION_BY_CATEGORY) as Category[]) {
+    const targetDest = DEFAULT_DESTINATION_BY_CATEGORY[cat];
+    const targetPts = DEFAULT_POINTS_BY_CATEGORY[cat];
+    const cur = map.get(cat);
+    if (!cur) {
+      await supabaseAdmin.from("material_rules").insert({
+        category: cat,
+        destination: targetDest,
+        points: targetPts,
+        active: true,
+      });
+    } else if (
+      (cat === "vidro" && cur.destination === "seco") ||
+      (cat === "outros" && cur.destination === "bloqueado") ||
+      (cat === "organico" && cur.destination === "seco")
+    ) {
+      await supabaseAdmin
+        .from("material_rules")
+        .update({ destination: targetDest, points: cur.points ?? targetPts, active: true })
+        .eq("category", cat);
+    }
+  }
+}
+
 export const getTotemBootstrap = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async () => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    await ensureDefaultRewards(supabaseAdmin);
+   await Promise.all([ensureDefaultRewards(supabaseAdmin), ensureDefaultMaterialRules(supabaseAdmin)]);
 
     const [stationsRes, rulesRes, rewardsRes] = await Promise.all([
       supabaseAdmin.from("stations").select("id,name").order("name"),
@@ -275,11 +319,16 @@ export const confirmTotemDiscard = createServerFn({ method: "POST" })
     if (!station || station.status !== "ativa") {
       throw new Error("Selecione uma estação ativa para confirmar o descarte.");
     }
-    if (!rule || !rule.active || !rule.destination || rule.points == null) {
-      throw new Error("Regra de material não configurada ou inativa.");
+    if (rule && !rule.active) {
+      throw new Error("Descarte desativado para esta categoria.");
     }
 
-    const awardedPoints = rule.destination === "nao_reciclavel" ? 0 : Number(rule.points);
+    const catKey = data.category as Category;
+    const resolvedDest =
+      rule?.destination ?? DEFAULT_DESTINATION_BY_CATEGORY[catKey] ?? "seco";
+    const resolvedPts =
+      rule?.points != null ? Number(rule.points) : (DEFAULT_POINTS_BY_CATEGORY[catKey] ?? 10);
+    const awardedPoints = resolvedDest === "nao_reciclavel" ? 0 : resolvedPts;
 
     const { data: inserted, error } = await supabaseAdmin
       .from("discards")
@@ -290,7 +339,7 @@ export const confirmTotemDiscard = createServerFn({ method: "POST" })
         category: data.category,
         material: data.material.trim().slice(0, 120),
         confidence: data.confidence,
-        destination: rule.destination,
+        destination: resolvedDest,
         points: awardedPoints,
         status: "confirmado",
       })

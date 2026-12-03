@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowRight, Hash, LockKeyhole, Mail, RotateCcw, ShieldCheck, User } from "lucide-react";
+import { ArrowRight,  LockKeyhole, Mail, RotateCcw, ShieldCheck, User } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,6 @@ function AuthPage() {
   const navigate = useNavigate();
   const [mode, setMode] = useState<"in" | "up" | "forgot">("in");
   const [name, setName] = useState("");
-  const [ra, setRa] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -38,7 +37,6 @@ function AuthPage() {
         navigate({ to: target });
       } else if (mode === "up") {
         const cleanName = name.trim();
-        const cleanRa = ra.trim();
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
@@ -46,7 +44,6 @@ function AuthPage() {
             emailRedirectTo: window.location.origin,
             data: {
               ...(cleanName ? { name: cleanName } : {}),
-              ...(cleanRa ? { ra: cleanRa } : {}),
             },
           },
         });
@@ -101,7 +98,7 @@ function AuthPage() {
             </h1>
             <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
               {mode === "up"
-                ? "Crie sua conta para usar o Totem e acumular EcoPoints. Seu ID numérico é gerado automaticamente."
+                ? "Crie sua conta para usar o Totem e acumular EcoPoints. Seu ID sequencial é gerado automaticamente pela ordem de criação da conta."
                 : "Entre para acessar o Totem de reciclagem (ou painel administrativo, se gestor)."}
             </p>
           </div>
@@ -122,23 +119,6 @@ function AuthPage() {
                     autoComplete="name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                  />
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="ra" className="text-xs font-bold text-forest">
-                  Número de login / RA <span className="font-normal text-muted-foreground">(opcional)</span>
-                </Label>
-                <div className="relative">
-                  <Hash className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" />
-                  <Input
-                    id="ra"
-                    type="text"
-                    inputMode="numeric"
-                    className="pl-9 font-mono"
-                    placeholder="Se deixar vazio, geramos automaticamente"
-                    value={ra}
-                    onChange={(e) => setRa(e.target.value.replace(/\s+/g, ""))}
                   />
                 </div>
               </div>

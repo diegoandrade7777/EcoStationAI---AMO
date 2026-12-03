@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useRouteContext } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -42,6 +42,13 @@ import { PageHeader } from "@/components/ecostation/page-header";
 import { DemoGuide } from "@/components/ecostation/demo-guide";
 import { useTotemStation } from "@/hooks/use-station";
 import { classifyWaste, getAiStatus, type Classification } from "@/lib/ai.functions";
+import {
+  confirmTotemDiscard,
+  getCitizenRedemptions,
+  getMyCitizenProfile,
+  getTotemBootstrap,
+  redeemTotemReward,
+} from "@/lib/totem.functions";
 import {
   CATEGORY_LABEL,
   DESTINATION_LABEL,
@@ -100,7 +107,7 @@ const OFFLINE_SCENARIOS = [
     category: "outros" as const,
     material: "Saco de lixo fechado",
     confidence: 0.98,
-    fallbackDest: "bloqueado" as Destination,
+    fallbackDest: "nao_reciclavel" as Destination,
     fallbackPoints: 0,
   },
 ] as const;
@@ -161,47 +168,47 @@ function Totem() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
 
+  const { roles } = useRouteContext({ from: "/_authenticated" });
+  const isStaff = roles.length > 0;
   const aiStatusFn = useServerFn(getAiStatus);
   const classifyFn = useServerFn(classifyWaste);
+  const bootstrapFn = useServerFn(getTotemBootstrap);
+  const myProfileFn = useServerFn(getMyCitizenProfile);
+  const redemptionsFn = useServerFn(getCitizenRedemptions);
+  const confirmDiscardFn = useServerFn(confirmTotemDiscard);
+  const redeemRewardFn = useServerFn(redeemTotemReward);
+
   const ai = useQuery({
     queryKey: ["ai-status"],
     queryFn: () => aiStatusFn(),
     refetchInterval: 60000,
   });
-  const stations = useQuery({
-    queryKey: ["stations-min"],
-    queryFn: async () =>
-      (await supabase.from("stations").select("id,name").order("name")).data ?? [],
+  const bootstrap = useQuery({
+    queryKey: ["totem-bootstrap"],
+    queryFn: () => bootstrapFn(),
+    staleTime: 30000,
   });
-  const rules = useQuery({
-    queryKey: ["rules"],
-    queryFn: async () => (await supabase.from("material_rules").select("*")).data ?? [],
+  const stations = { data: bootstrap.data?.stations ?? [] };
+  const rules = { data: bootstrap.data?.rules ?? [] };
+  const rewards = { data: (bootstrap.data?.rewards ?? []) as Reward[] };
+
+  const myProfile = useQuery({
+    queryKey: ["my-citizen-profile"],
+    queryFn: () => myProfileFn(),
   });
-  const rewards = useQuery({
-    queryKey: ["rewards", "active"],
-    queryFn: async (): Promise<Reward[]> => {
-      const { data, error } = await supabase
-        .from("rewards")
-        .select("*")
-        .eq("active", true)
-        .eq("authorized_operation", true)
-        .order("cost_points", { ascending: true });
-      if (error) return [];
-      return data ?? [];
-    },
-  });
+
+  useEffect(() => {
+    if (myProfile.data?.citizen && !citizen) {
+      setCitizen(myProfile.data.citizen);
+      setRa(myProfile.data.citizen.ra);
+    }
+  }, [myProfile.data, citizen]);
+
   const redemptions = useQuery({
     queryKey: ["citizen-redemptions", citizen?.id],
     enabled: !!citizen?.id,
     queryFn: async (): Promise<Redemption[]> => {
-      const { data, error } = await supabase
-        .from("reward_redemptions")
-        .select("*")
-        .eq("citizen_id", citizen!.id)
-        .order("created_at", { ascending: false })
-        .limit(5);
-      if (error) return [];
-      return data ?? [];
+      return (await redemptionsFn({ data: { citizenId: citizen!.id } })) as Redemption[];
     },
   });
 
@@ -210,8 +217,18 @@ function Totem() {
 
   const playOutcomeSound = useCallback(
     (category: ScanOutcome["category"], resolvedDest?: string | null) => {
-      const dest = resolvedDest ?? (category === "reciclavel_sujo" ? "lava_seca" : category === "outros" ? "bloqueado" : "seco");
-      if (dest === "bloqueado") playSound("alert");
+      const dest =
+        resolvedDest ??
+        (category === "reciclavel_sujo"
+          ? "lava_seca"
+          : category === "vidro"
+            ? "vidro"
+            : category === "organico"
+              ? "bloqueado"
+              : category === "outros"
+                ? "nao_reciclavel"
+                : "seco");
+      if (dest === "nao_reciclavel" || dest === "bloqueado") playSound("alert");
       else if (dest === "lava_seca") playSound("lavaseca");
       else playSound("success");
     },
@@ -480,25 +497,29 @@ function Totem() {
 
   async function confirm() {
     if (!citizen || !result || result.simulated) return;
-    setSaving(true);
-    const { data, error } = await supabase.rpc("confirm_discard", {
-      _citizen_id: citizen.id,
-      _station_id: stationId as string,
-      _category: result.category,
-      _material: result.material,
-      _confidence: result.confidence,
-    });
-    setSaving(false);
-    if (error) {
+     setSaving(true);
+    try {
+      const data = await confirmDiscardFn({
+        data: {
+          citizenId: citizen.id,
+          stationId: stationId as string,
+          category: result.category,
+          material: result.material,
+          confidence: result.confidence,
+        },
+      });
+      playSound("success");
+      toast.success(`Descarte registrado · +${data.points} EcoPoints`);
+      setCitizen({ ...citizen, points: citizen.points + data.points });
+      setResult(null);
+      setShots([]);
+      qc.invalidateQueries();
+    } catch (err) {
       playSound("alert");
-      return void toast.error(error.message);
+      toast.error(err instanceof Error ? err.message : "Erro ao registrar descarte.");
+    } finally {
+      setSaving(false);
     }
-    playSound("success");
-    toast.success(`Descarte registrado · +${data.points} EcoPoints`);
-    setCitizen({ ...citizen, points: citizen.points + data.points });
-    setResult(null);
-    setShots([]);
-    qc.invalidateQueries();
   }
 
   function cancel() {
@@ -514,25 +535,30 @@ function Totem() {
       playSound("alert");
       return void toast.error("Saldo insuficiente ou recompensa indisponível.");
     }
-    setRedeemingId(reward.id);
-    const { data, error } = await supabase.rpc("redeem_reward", {
-      _citizen_id: citizen.id,
-      _reward_id: reward.id,
-      _request_id: crypto.randomUUID(),
-      _station_id: stationId ?? undefined,
-    });
-    setRedeemingId(null);
-    if (error) {
+     setRedeemingId(reward.id);
+    try {
+      const data = await redeemRewardFn({
+        data: {
+          citizenId: citizen.id,
+          rewardId: reward.id,
+          requestId: crypto.randomUUID(),
+          stationId: stationId ?? undefined,
+        },
+      });
+      playSound("success");
+      setCitizen({ ...citizen, points: Math.max(0, citizen.points - data.points) });
+      setLatestVoucher(data);
+      toast.success(`Benefício resgatado! Voucher ${data.code}`);
+      void qc.invalidateQueries({ queryKey: ["totem-bootstrap"] });
+      void qc.invalidateQueries({ queryKey: ["citizen-redemptions", citizen.id] });
+      void qc.invalidateQueries({ queryKey: ["my-citizen-profile"] });
+      void qc.invalidateQueries({ queryKey: ["citizens"] });
+    } catch (err) {
       playSound("alert");
-      return void toast.error(error.message);
+      toast.error(err instanceof Error ? err.message : "Erro ao resgatar recompensa.");
+    } finally {
+      setRedeemingId(null);
     }
-    playSound("success");
-    setCitizen({ ...citizen, points: Math.max(0, citizen.points - data.points) });
-    setLatestVoucher(data);
-    toast.success(`Benefício resgatado! Voucher ${data.code}`);
-    void qc.invalidateQueries({ queryKey: ["rewards"] });
-    void qc.invalidateQueries({ queryKey: ["citizen-redemptions", citizen.id] });
-    void qc.invalidateQueries({ queryKey: ["citizens"] });
   }
 
   async function copyVoucher(code: string) {
@@ -554,7 +580,7 @@ function Totem() {
     ? (rule!.destination as Destination)
     : (offlineScenario?.fallbackDest ?? null);
   const resolvedPoints: number | null = ruleReady
-    ? rule!.destination === "bloqueado"
+    ? rule!.destination === "nao_reciclavel"
       ? 0
       : rule!.points
     : (offlineScenario?.fallbackPoints ?? null);
@@ -604,7 +630,7 @@ function Totem() {
           icon={UserCheck}
           tone="green"
           action={
-            citizen ? (
+            citizen && isStaff ? (
               <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={switchCitizen}>
                 <LogOut className="size-3.5" /> Trocar
               </Button>
@@ -1127,8 +1153,8 @@ function Totem() {
                     result.simulated
                       ? "Pré-visualização em memória"
                       : ruleReady
-                        ? rule!.destination === "bloqueado"
-                          ? "Bloqueado"
+                        ? rule!.destination === "nao_reciclavel"
+                          ? "Não reciclável"
                           : "Aguardando confirmação"
                         : "Não pode ser registrado"
                   }

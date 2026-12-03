@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowRight, LockKeyhole, Mail, RotateCcw, ShieldCheck } from "lucide-react";
+import { ArrowRight, Hash, LockKeyhole, Mail, RotateCcw, ShieldCheck, User } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ export const Route = createFileRoute("/auth")({
   validateSearch: (s: Record<string, unknown>) => ({
     redirect: typeof s["redirect"] === "string" ? (s["redirect"] as string) : undefined,
   }),
-  head: () => pageHead("Entrar", "Acesso da equipe à aplicação operacional da EcoStation AI."),
+  head: () => pageHead("Entrar", "Acesse o Totem de reciclagem ou a área de gestão da EcoStation AI."),
   component: AuthPage,
 });
 
@@ -21,6 +21,8 @@ function AuthPage() {
   const { redirect: back } = Route.useSearch();
   const navigate = useNavigate();
   const [mode, setMode] = useState<"in" | "up" | "forgot">("in");
+  const [name, setName] = useState("");
+  const [ra, setRa] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -35,14 +37,27 @@ function AuthPage() {
         const target = back && back.startsWith("/") && !back.startsWith("//") ? back : "/totem";
         navigate({ to: target });
       } else if (mode === "up") {
-        const { error } = await supabase.auth.signUp({
+        const cleanName = name.trim();
+        const cleanRa = ra.trim();
+        const { data, error } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: window.location.origin },
+          options: {
+            emailRedirectTo: window.location.origin,
+            data: {
+              ...(cleanName ? { name: cleanName } : {}),
+              ...(cleanRa ? { ra: cleanRa } : {}),
+            },
+          },
         });
         if (error) throw error;
-        toast.success("Conta criada. Confirme pelo link enviado ao seu e-mail.");
-        setMode("in");
+        if (data.session) {
+          toast.success("Conta criada! Bem-vindo ao Totem EcoStation.");
+          navigate({ to: "/totem" });
+        } else {
+          toast.success("Conta criada. Confirme pelo link enviado ao seu e-mail para entrar.");
+          setMode("in");
+        }
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
           redirectTo: `${window.location.origin}/reset-password`,
@@ -69,26 +84,67 @@ function AuthPage() {
         <div className="bg-forest px-7 py-6 text-center">
           <BrandLogo className="mx-auto h-36 w-[210px] rounded-2xl bg-forest p-4" />
           <div className="mt-3 flex items-center justify-center gap-1.5 text-[10px] font-bold tracking-[0.16em] text-primary-foreground/60 uppercase">
-            <ShieldCheck className="size-3.5 text-lime" /> Plataforma operacional
+            <ShieldCheck className="size-3.5 text-lime" /> Coleta Inteligente & EcoPoints
           </div>
         </div>
-        <div className="space-y-5 p-6 sm:p-7">
+        <div className="space-y-4 p-6 sm:p-7">
           <div>
             <div className="mb-1 text-[10px] font-extrabold tracking-[0.14em] text-primary uppercase">
-              Acesso da equipe
+              {mode === "up" ? "Cadastro rápido" : "Acesso ao Totem"}
             </div>
             <h1 className="text-2xl font-extrabold tracking-[-0.035em] text-forest">
               {mode === "in"
-                ? "Bem-vindo de volta"
+                ? "Bem-vindo à EcoStation"
                 : mode === "up"
-                  ? "Criar conta da equipe"
+                  ? "Criar conta gratuita"
                   : "Recuperar senha"}
             </h1>
             <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-              Acesso restrito a operadores e administradores da EcoStation AI.
+              {mode === "up"
+                ? "Crie sua conta para usar o Totem e acumular EcoPoints. Seu ID numérico é gerado automaticamente."
+                : "Entre para acessar o Totem de reciclagem (ou painel administrativo, se gestor)."}
             </p>
           </div>
-          <div className="space-y-2">
+          {mode === "up" && (
+            <>
+              <div className="space-y-1.5">
+                <Label htmlFor="name" className="text-xs font-bold text-forest">
+                  Nome
+                </Label>
+                <div className="relative">
+                  <User className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" />
+                  <Input
+                    id="name"
+                    type="text"
+                    required
+                    className="pl-9"
+                    placeholder="Seu nome completo"
+                    autoComplete="name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="ra" className="text-xs font-bold text-forest">
+                  Número de login / RA <span className="font-normal text-muted-foreground">(opcional)</span>
+                </Label>
+                <div className="relative">
+                  <Hash className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" />
+                  <Input
+                    id="ra"
+                    type="text"
+                    inputMode="numeric"
+                    className="pl-9 font-mono"
+                    placeholder="Se deixar vazio, geramos automaticamente"
+                    value={ra}
+                    onChange={(e) => setRa(e.target.value.replace(/\s+/g, ""))}
+                  />
+                </div>
+              </div>
+            </>
+          )}
+          <div className="space-y-1.5">
             <Label htmlFor="email" className="text-xs font-bold text-forest">
               E-mail
             </Label>
@@ -99,7 +155,7 @@ function AuthPage() {
                 type="email"
                 required
                 className="pl-9"
-                placeholder="voce@empresa.com"
+                placeholder="voce@email.com"
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -107,7 +163,7 @@ function AuthPage() {
             </div>
           </div>
           {mode !== "forgot" && (
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label htmlFor="pw" className="text-xs font-bold text-forest">
                 Senha
               </Label>
@@ -138,9 +194,9 @@ function AuthPage() {
             {busy
               ? "Aguarde…"
               : mode === "in"
-                ? "Entrar na plataforma"
+                ? "Entrar no Totem"
                 : mode === "up"
-                  ? "Criar conta"
+                  ? "Criar conta e começar"
                   : "Enviar link de recuperação"}
           </Button>
           <div className="flex justify-between gap-3 border-t pt-4 text-xs font-semibold">
@@ -149,7 +205,7 @@ function AuthPage() {
               className="text-primary transition-colors hover:text-forest hover:underline"
               onClick={() => setMode(mode === "up" ? "in" : "up")}
             >
-              {mode === "up" ? "Já tenho conta" : "Criar conta"}
+              {mode === "up" ? "Já tenho conta" : "Criar conta gratuita"}
             </button>
             <button
               type="button"

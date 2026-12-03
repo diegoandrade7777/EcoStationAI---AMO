@@ -17,12 +17,20 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   reciclavel_sujo: "Material reciclável sujo",
   outros: "Outros",
 };
-export const DESTINATIONS = ["seco", "lava_seca", "bloqueado"] as const;
+export const DESTINATIONS = [
+  "seco",
+  "lava_seca",
+  "bloqueado",
+  "nao_reciclavel",
+  "vidro",
+] as const;
 export type Destination = (typeof DESTINATIONS)[number];
 export const DESTINATION_LABEL: Record<Destination, string> = {
-  seco: "Compartimento seco",
+  seco: "Material reciclável",
   lava_seca: "Hub Lava & Seca",
-  bloqueado: "Material bloqueado",
+  bloqueado: "Orgânico",
+  nao_reciclavel: "Material Não reciclável",
+  vidro: "Vidro",
 };
 
 /** Default occupancy alert threshold (percent); the live value lives in app_settings. */

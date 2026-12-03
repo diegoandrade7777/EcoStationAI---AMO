@@ -459,7 +459,7 @@ export const registerCitizenAccount = createServerFn({ method: "POST" })
     const password = input.password ?? "";
     if (name.length < 2) throw new Error("Informe seu nome.");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("E-mail inválido.");
-    if (password.length < 8) throw new Error("A senha deve ter pelo menos 8 caracteres.");
+    if (password.length < 1) throw new Error("Informe uma senha.");
     return { name: name.slice(0, 80), email, password };
   })
 .handler(async ({ data }) => {

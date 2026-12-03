@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Eye, Loader2, Plus, Search, UsersRound } from "lucide-react";
+import { Coins, Eye, Loader2, Plus, Search, UsersRound } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
+import { grantCitizenCredits } from "@/lib/admin.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { Panel, Empty } from "@/components/ecostation/kpi";
 import { DiscardTable } from "@/components/ecostation/data";
@@ -17,6 +19,7 @@ import {
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
@@ -55,6 +58,11 @@ export function CitizensManager({ isAdmin }: { isAdmin: boolean }) {
   const [saving, setSaving] = useState(false);
   const [viewing, setViewing] = useState<Citizen | null>(null);
   const [toggling, setToggling] = useState<Citizen | null>(null);
+  const [crediting, setCrediting] = useState<Citizen | null>(null);
+  const [creditAmount, setCreditAmount] = useState("500");
+  const [creditReason, setCreditReason] = useState("");
+  const [creditingBusy, setCreditingBusy] = useState(false);
+  const grantCreditsFn = useServerFn(grantCitizenCredits);
   const citizens = useQuery({
     queryKey: ["citizens"],
     queryFn: async (): Promise<Citizen[]> => {
@@ -116,6 +124,29 @@ export function CitizensManager({ isAdmin }: { isAdmin: boolean }) {
     toast.success(next === "ativo" ? "Cidadão reativado." : "Cidadão bloqueado.");
     setToggling(null);
     refresh();
+  }
+  async function submitCredits(e: React.FormEvent) {
+    e.preventDefault();
+    if (!crediting) return;
+    const pts = Math.round(Number(creditAmount));
+    if (!Number.isFinite(pts) || pts < 1 || pts > 100000) {
+      return void toast.error("Informe uma quantidade entre 1 e 100.000 créditos.");
+    }
+    setCreditingBusy(true);
+    try {
+      await grantCreditsFn({
+        data: { citizenId: crediting.id, points: pts, reason: creditReason.trim() },
+      });
+      toast.success(`+${num(pts)} EcoPoints adicionados para ${crediting.name}.`);
+      setCrediting(null);
+      setCreditReason("");
+      void qc.invalidateQueries({ queryKey: ["my-citizen-profile"] });
+      refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao adicionar créditos.");
+    } finally {
+      setCreditingBusy(false);
+    }
   }
   return (
     <Panel title={`Cidadãos cadastrados · ${all.length}`} icon={UsersRound} tone="lime">
@@ -192,9 +223,22 @@ export function CitizensManager({ isAdmin }: { isAdmin: boolean }) {
                       <Eye /> Histórico
                     </Button>
                     {isAdmin && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setCrediting(c);
+                            setCreditAmount("500");
+                            setCreditReason("");
+                          }}
+                        >
+                          <Coins className="size-3.5" /> + Créditos
+                        </Button>
                       <Button size="sm" variant="outline" onClick={() => setToggling(c)}>
                         {c.status === "ativo" ? "Bloquear" : "Reativar"}
                       </Button>
+                      </>
                     )}
                   </div>
                 </TableCell>
@@ -203,6 +247,64 @@ export function CitizensManager({ isAdmin }: { isAdmin: boolean }) {
           </TableBody>
         </Table>
       )}
+      <Dialog open={!!crediting} onOpenChange={(o) => !o && setCrediting(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Adicionar créditos (EcoPoints)</DialogTitle>
+            <DialogDescription>
+              {crediting
+                ? `Creditar EcoPoints para ${crediting.name} (ID ${crediting.ra}). Saldo atual: ${num(crediting.points)} pts.`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submitCredits} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="credit-pts">Quantidade de créditos</Label>
+              <Input
+                id="credit-pts"
+                type="number"
+                min={1}
+                max={100000}
+                required
+                value={creditAmount}
+                onChange={(e) => setCreditAmount(e.target.value)}
+              />
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {[100, 500, 700, 1000].map((v) => (
+                  <Button
+                    key={v}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 px-2 text-xs"
+                    onClick={() => setCreditAmount(String(v))}
+                  >
+                    +{v}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="credit-reason">Motivo (opcional)</Label>
+              <Input
+                id="credit-reason"
+                placeholder="Ex.: Bônus promocional ou ajuste"
+                maxLength={80}
+                value={creditReason}
+                onChange={(e) => setCreditReason(e.target.value)}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setCrediting(null)}>
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={creditingBusy}>
+                {creditingBusy && <Loader2 className="animate-spin" />} Adicionar créditos
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
       <CitizenHistory citizen={viewing} onClose={() => setViewing(null)} />
       <AlertDialog open={!!toggling} onOpenChange={(o) => !o && setToggling(null)}>
         <AlertDialogContent>

@@ -14,6 +14,7 @@ export type TotemCitizen = {
   status: string;
   points: number;
 };
+let defaultsEnsured = false;
 
 const DEFAULT_PUBLIC_REWARDS = [
   {
@@ -131,7 +132,10 @@ async function ensureUserCitizen(supabaseAdmin: any, userId: string): Promise<To
     }
   }
 
-  const metaName = typeof meta["name"] === "string" ? meta["name"].trim() : "";
+  const metaName =
+    (typeof meta["name"] === "string" && meta["name"].trim()) ||
+    (typeof meta["full_name"] === "string" && meta["full_name"].trim()) ||
+    "";
   const emailName = (user.email ?? "").split("@")[0]?.trim() || "";
   let nextNum = existingRa ? 0 : await getNextSequentialNumber(supabaseAdmin);
 
@@ -235,7 +239,10 @@ export const getTotemBootstrap = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async () => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    if (!defaultsEnsured) {
    await Promise.all([ensureDefaultRewards(supabaseAdmin), ensureDefaultMaterialRules(supabaseAdmin)]);
+      defaultsEnsured = true;
+    }
 
     const [stationsRes, rulesRes, rewardsRes] = await Promise.all([
       supabaseAdmin.from("stations").select("id,name").order("name"),

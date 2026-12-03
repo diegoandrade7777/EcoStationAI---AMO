@@ -25,6 +25,7 @@ import {
   Check,
   FlaskConical,
   LogOut,
+  SwitchCamera,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -51,6 +52,7 @@ import {
 } from "@/lib/totem.functions";
 import {
   CATEGORY_LABEL,
+  DEFAULT_DESTINATION_BY_CATEGORY,
   DESTINATION_LABEL,
   brl,
   dateOnly,
@@ -167,6 +169,7 @@ function Totem() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
+  const [facingMode, setFacingMode] = useState<"environment" | "user">("environment");
 
   const { roles } = useRouteContext({ from: "/_authenticated" });
   const isStaff = roles.length > 0;
@@ -217,17 +220,7 @@ function Totem() {
 
   const playOutcomeSound = useCallback(
     (category: ScanOutcome["category"], resolvedDest?: string | null) => {
-      const dest =
-        resolvedDest ??
-        (category === "reciclavel_sujo"
-          ? "lava_seca"
-          : category === "vidro"
-            ? "vidro"
-            : category === "organico"
-              ? "bloqueado"
-              : category === "outros"
-                ? "nao_reciclavel"
-                : "seco");
+    const dest = resolvedDest ?? DEFAULT_DESTINATION_BY_CATEGORY[category] ?? "seco";
       if (dest === "nao_reciclavel" || dest === "bloqueado") playSound("alert");
       else if (dest === "lava_seca") playSound("lavaseca");
       else playSound("success");
@@ -240,14 +233,28 @@ function Totem() {
     if (videoRef.current && stream) videoRef.current.srcObject = stream;
   }, [stream]);
 
-  async function startCamera() {
+ async function startCamera(mode: "environment" | "user" = facingMode) {
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 } });
+      stream?.getTracks().forEach((tr) => tr.stop());
+      const s = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: mode },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
+        audio: false,
+      });
       setStream(s);
     } catch {
       playSound("alert");
       toast.error("Não foi possível acessar a câmera. Você também pode enviar uma foto.");
     }
+  }
+
+  async function flipCamera() {
+    const nextMode = facingMode === "environment" ? "user" : "environment";
+    setFacingMode(nextMode);
+    await startCamera(nextMode);
   }
 
   function appendDigit(digit: string) {
@@ -955,7 +962,7 @@ function Totem() {
                     Ative a câmera ou envie uma foto do resíduo.
                   </p>
                   <div className="mt-4 flex flex-wrap justify-center gap-2">
-                    <Button size="sm" variant="hero" onClick={startCamera}>
+                    <Button size="sm" variant="hero" onClick={() => void startCamera()}>
                       <Camera /> Ativar câmera
                     </Button>
                     <Button
@@ -1009,6 +1016,11 @@ function Totem() {
             <Button variant="hero" onClick={() => void scan()} disabled={!canScanCamera}>
               <ScanLine /> {scanning ? "Escaneando…" : "Escanear resíduo"}
             </Button>
+            {stream && (
+              <Button variant="outline" onClick={() => void flipCamera()}>
+                <SwitchCamera /> Virar câmera
+              </Button>
+            )}
             <Button
               variant="secondary"
               disabled={!canClassify}

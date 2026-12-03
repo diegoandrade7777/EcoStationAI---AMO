@@ -122,7 +122,7 @@ function fileToResizedDataUrl(file: File): Promise<string> {
       const img = new Image();
       img.onerror = () => reject(new Error("Arquivo selecionado não é uma imagem válida."));
       img.onload = () => {
-        const maxSide = 512;
+        const maxSide = 448;
         const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
         const canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.round(img.width * scale));
@@ -240,10 +240,19 @@ function Totem() {
         video: {
           facingMode: { ideal: mode },
           width: { ideal: 1280 },
-          height: { ideal: 720 },
+          height: { ideal: 960 },
         },
         audio: false,
       });
+      try {
+        const track = s.getVideoTracks()[0];
+        const caps = track?.getCapabilities?.() as { zoom?: { min?: number } } | undefined;
+        if (track && caps?.zoom?.min != null) {
+          await track.applyConstraints({ advanced: [{ zoom: caps.zoom.min } as MediaTrackConstraintSet] });
+        }
+      } catch {
+        // Ignora se o navegador não expor controle de zoom
+      }
       setStream(s);
     } catch {
       playSound("alert");
@@ -351,10 +360,10 @@ function Totem() {
     const v = videoRef.current;
     if (!v || !v.videoWidth) return null;
     const c = document.createElement("canvas");
-    c.width = 480;
-    c.height = Math.round((480 * v.videoHeight) / v.videoWidth);
+    c.width = 448;
+    c.height = Math.round((448 * v.videoHeight) / v.videoWidth);
     c.getContext("2d")!.drawImage(v, 0, 0, c.width, c.height);
-    return c.toDataURL("image/jpeg", 0.72);
+    return c.toDataURL("image/jpeg", 0.68);
   }
 
   const scan = useCallback(async () => {
@@ -942,9 +951,9 @@ function Totem() {
             </div>
           }
         >
-          <div className="relative aspect-video overflow-hidden rounded-xl border border-camera/20 bg-camera text-camera-foreground shadow-inner">
+          <div className="relative aspect-[3/4] min-h-[300px] overflow-hidden rounded-xl border border-camera/20 bg-camera text-camera-foreground shadow-inner sm:aspect-video sm:min-h-0">
             {stream ? (
-              <video ref={videoRef} autoPlay playsInline muted className="size-full object-cover" />
+              <video ref={videoRef} autoPlay playsInline muted className="size-full bg-black object-contain" />
             ) : shots.length === 1 ? (
               <img
                 src={shots[0]}

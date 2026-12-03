@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -108,6 +108,9 @@ function clean(s: LooseSearch): GestaoSearch {
 }
 
 export const Route = createFileRoute("/_authenticated/gestao")({
+  beforeLoad: ({ context }) => {
+    if (!context.isAdmin) throw redirect({ to: "/totem" });
+  },
   head: () =>
     pageHead(
       "Gestão e ESG",
@@ -214,7 +217,7 @@ function Gestao() {
     ["Materiais reciclados", "recycled"],
     ["EcoPoints distribuídos", "points"],
     ["Cidadãos participantes", "participants"],
-    ["Materiais bloqueados", "blocked"],
+    ["Orgânicos", "blocked"],
   ];
 
   return (

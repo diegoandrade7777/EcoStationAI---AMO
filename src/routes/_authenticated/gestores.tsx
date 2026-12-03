@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- loosely typed rows from joined views */
 import { RewardsManager } from "@/components/ecostation/rewards-manager";
 import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -112,6 +112,9 @@ const TABS = [
 ] as const;
 
 export const Route = createFileRoute("/_authenticated/gestores")({
+  beforeLoad: ({ context }) => {
+    if (!context.isAdmin) throw redirect({ to: "/totem" });
+  },
   head: () =>
     pageHead(
       "Área dos gestores",

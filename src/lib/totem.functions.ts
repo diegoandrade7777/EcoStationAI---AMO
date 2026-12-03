@@ -452,3 +452,30 @@ export const redeemTotemReward = createServerFn({ method: "POST" })
 
     return redemption;
   });
+export const registerCitizenAccount = createServerFn({ method: "POST" })
+.inputValidator((input: { name: string; email: string; password: string }) => {
+  const name = (input.name ?? "").trim();
+    const email = (input.email ?? "").trim().toLowerCase();
+    const password = input.password ?? "";
+    if (name.length < 2) throw new Error("Informe seu nome.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("E-mail inválido.");
+    if (password.length < 8) throw new Error("A senha deve ter pelo menos 8 caracteres.");
+    return { name: name.slice(0, 80), email, password };
+  })
+.handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: created, error } = await supabaseAdmin.auth.admin.createUser({
+      email: data.email,
+      password: data.password,
+      email_confirm: true,
+      user_metadata: { name: data.name },
+    });
+    if (error || !created?.user) {
+      const msg = error?.message ?? "Não foi possível criar a conta.";
+      if (/already|registered|exists/i.test(msg)) {
+        throw new Error("Este e-mail já está cadastrado. Faça login.");
+      }
+      throw new Error(msg);
+    }
+    return { ok: true, userId: created.user.id };
+  });

@@ -1,7 +1,6 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/ecostation/app-shell";
-import { NoAccess } from "@/components/ecostation/no-access";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -23,6 +22,9 @@ export const Route = createFileRoute("/_authenticated")({
 });
 
 function Layout() {
-  const { roles } = Route.useRouteContext();
-  return <AppShell>{roles.length === 0 ? <NoAccess /> : <Outlet />}</AppShell>;
+  return (
+    <AppShell>
+      <Outlet />
+    </AppShell>
+  );
 }

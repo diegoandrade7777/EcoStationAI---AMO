@@ -755,7 +755,7 @@ function Totem() {
                   <div className="min-w-0">
                     <div className="truncate text-sm font-extrabold text-forest">{citizen.name}</div>
                     <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                      RA {maskRa(citizen.ra)}
+                      ID #{citizen.ra}
                     </div>
                   </div>
                 </div>
@@ -832,8 +832,7 @@ function Totem() {
                 </div>
                 {activeRewards.length === 0 ? (
                   <p className="rounded-lg bg-muted/50 p-2.5 text-[11px] leading-relaxed text-muted-foreground">
-                    Nenhuma recompensa ativa no momento. Ative ofertas em{" "}
-                    <strong className="text-forest">Área dos Gestores → Recompensas</strong>.
+                    Nenhuma recompensa ativa no momento. 
                   </p>
                 ) : (
                   <div className="space-y-1.5">

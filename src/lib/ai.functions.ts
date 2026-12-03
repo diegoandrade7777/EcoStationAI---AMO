@@ -14,12 +14,13 @@ export type Classification =
   | { ok: false; reason: string };
 
 const DIRECT_GEMINI_MODELS = [
-  "gemini-3-flash-preview",
   "gemini-2.5-flash",
+  "gemini-3-flash-preview",
+  "gemini-2.0-flash",
 ] as const;
 
 const GATEWAY_GEMINI_MODELS = [
-  "google/gemini-3.8-flash",
+  "google/gemini-2.5-flash",
   "google/gemini-3-flash-preview",
 ] as const;
 
@@ -39,16 +40,16 @@ const SYSTEM_PROMPT = [
   "Analise a imagem aplicando RIGOROSAMENTE estas 4 regras:",
   "1. FILTRO ANTI-PESSOA: Se houver apenas uma pessoa, rosto, mão vazia, cadeira ou fundo sem nenhum objeto/resíduo apresentado para descarte, retorne objectDetected = false.",
   "2. CATEGORIA BASE (materialCategory): classifique o item em UMA das opções exatas: plastico, metal, vidro, papel, organico ou outros.",
-  "   - organico: casca de banana, restos de alimentos, cascas de frutas/legumes, borra de café, folhas (NUNCA vai para reciclável sujo).",
-  "   - plastico: garrafas PET, embalagens plásticas, potes, copos, tampas.",
-  "   - metal: latas de alumínio, latas de aço, tampas metálicas.",
-  "   - vidro: garrafas de vidro, potes de conserva, frascos.",
-  "   - papel: folhas de papel, papelão, caixas, jornais, revistas.",
-  "   - outros: rejeitos não recicláveis, isopor sujo, pilhas, eletrônicos ou saco de lixo fechado.",
-  "3. PROTOCOLO CONTAMINAÇÃO ZERO (isClean e dirty_score de 0 a 10):",
-  "   - Para itens recicláveis (plastico, metal, vidro, papel): marque isClean = true (dirty_score 0 a 3) quando o material estiver limpo/seco ou for garrafa PET apenas com gotículas transparentes de água.",
-  "   - Marque isClean = false (dirty_score 8 a 10) quando houver óleo (ex.: garrafa de óleo suja), restos de comida, gordura, molho, líquido escuro/colorido (café, refrigerante, suco) ou sujeira evidente — encaminhando ao Hub Lava & Seca.",
-  "4. SACO FECHADO: Se for um saco plástico fechado/opaco impedindo ver o interior, marque isClosedBag = true e materialCategory = outros.",
+  "   - organico: casca de banana, restos de alimentos, cascas de frutas/legumes, borra de café, folhas, guardanapos/papéis engordurados com comida (NUNCA vai para reciclável sujo).",
+  "   - plastico: garrafas PET, embalagens plásticas, potes, copos, tampas, frascos de limpeza/higiene, sacolas/sacos plásticos VAZIOS e ABERTOS.",
+  "   - metal: latas de alumínio (refrigerante, cerveja), latas de aço (conserva, leite), tampas metálicas, marmitex/papel alumínio.",
+  "   - vidro: garrafas de vidro, potes de conserva, frascos de molho/perfume, copos de vidro.",
+  "   - papel: folhas de papel, papelão, caixas, jornais, revistas, caixinhas Tetra Pak/longa vida, sacolas de papel VAZIAS e ABERTAS.",
+  "   - outros: rejeitos não recicláveis, isopor sujo, pilhas, baterias, eletrônicos, bitucas, fraldas, OU qualquer saco de lixo fechado / sacola fechada.",
+  "3. PROTOCOLO CONTAMINAÇÃO ZERO — REGRA CONSERVADORA DE 80% (isClean, dirty_score de 0 a 10 e cleanlinessConfidence de 0.0 a 1.0):",
+  "   - Só marque isClean = true, dirty_score de 0 a 2 e cleanlinessConfidence >= 0.80 quando for VISIVELMENTE POSSÍVEL confirmar com pelo menos 80% de certeza que o item reciclável (plastico, metal, vidro, papel) está limpo e seco (ex.: garrafa PET transparente vazia/seca ou só com gotículas transparentes de água, folha de papel limpa e seca, pote transparente visivelmente limpo).",
+  "   - EM CASO DE DÚVIDA, ENVIE PARA MATERIAL RECICLÁVEL SUJO (Hub Lava & Seca): Se NÃO der para saber com certeza se a lata, garrafa ou material reciclável está limpo — como latas de alumínio/aço (cujo interior é escuro/invisível), garrafas ou potes opacos/escuros, caixinhas Tetra Pak, embalagens fechadas/amassadas, umidade, manchas, óleo, gordura, resto de comida, molho, líquido escuro/colorido (café, refrigerante, suco) ou iluminação ruim — marque OBRIGATORIAMENTE isClean = false, dirty_score entre 5 e 10, e cleanlinessConfidence < 0.80.",
+  "4. EXCEÇÃO ABSOLUTA — SACOS DE LIXO FECHADOS E SACOLAS FECHADAS: Se for um saco de lixo fechado (preto, azul, branco, etc.) ou QUALQUER sacola fechada/amarrada em geral (sacola plástica de mercado fechada/cheia, sacola de papel fechada, pacote opaco fechado que impeça ver o interior), marque isClosedBag = true e materialCategory = outros. NUNCA envie sacos fechados ou sacolas fechadas para reciclável sujo (Hub Lava & Seca).",
   "Responda EXCLUSIVAMENTE com um objeto JSON válido.",
 ].join("\n");
 
@@ -64,6 +65,7 @@ const GEMINI_RESPONSE_SCHEMA = {
     isClean: { type: "BOOLEAN" },
     isClosedBag: { type: "BOOLEAN" },
     dirty_score: { type: "NUMBER" },
+    cleanlinessConfidence: { type: "NUMBER" },
     confidence: { type: "NUMBER" },
     reasoning: { type: "STRING" },
   },
@@ -74,6 +76,7 @@ const GEMINI_RESPONSE_SCHEMA = {
     "isClean",
     "isClosedBag",
     "dirty_score",
+    "cleanlinessConfidence",
     "confidence",
     "reasoning",
   ],
@@ -141,16 +144,36 @@ function inferCategoryFromText(text: string): Category | null {
   const lower = text.toLowerCase();
   if (/\b(banana|casca|organico|orgânico|fruta|comida|alimento|borra|resto)\b/.test(lower))
     return "organico";
-  if (/\b(lata|aluminio|alumínio|aco|aço|metal|ferro|cobre)\b/.test(lower)) return "metal";
-  if (/\b(pet|plastico|plástico|garrafa|copo|embalagem|pote|canudo)\b/.test(lower))
+  if (/\b(lata|aluminio|alumínio|aco|aço|metal|ferro|cobre|marmitex)\b/.test(lower)) return "metal";
+  if (/\b(pet|plastico|plástico|garrafa|copo|embalagem|pote|canudo|tampa)\b/.test(lower))
     return "plastico";
   if (/\b(vidro|conserva|frasco)\b/.test(lower)) return "vidro";
-  if (/\b(papel|papelao|papelão|caixa|jornal|revista|folha)\b/.test(lower)) return "papel";
-  if (/\b(outros|rejeito|isopor|pilha|eletronico|eletrônico|saco)\b/.test(lower)) return "outros";
+  if (/\b(papel|papelao|papelão|caixa|jornal|revista|folha|tetra\s*pak|cartonad[oa])\b/.test(lower))
+    return "papel";
+  if (/\b(outros|rejeito|isopor|pilha|bateria|eletronico|eletrônico|saco|sacola|bituca|fralda)\b/.test(lower))
+    return "outros";
   return null;
 }
 
-function parseVisionPayload(rawText: string): Classification {
+function normalizeUnitScore(raw: unknown, fallback: number): number {
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return fallback;
+  if (num >= 0 && num <= 1) return num;
+  if (num > 1 && num <= 100) return num / 100;
+  return fallback;
+}
+
+function isClosedBagText(itemName: string, reasoning?: string): boolean {
+  const combined = `${itemName} ${reasoning ?? ""}`.toLowerCase();
+  if (/\b(abert[oa]|vazi[oa])\b/.test(combined) && !/\b(saco\s+de\s+lixo)\b/.test(combined)) {
+    return false;
+  }
+  return /\b(saco\s+de\s+lixo|saco\s+(?:pl[aá]stico\s+)?fechado|sacola\s+(?:pl[aá]stica\s+|de\s+papel\s+)?fechada|sacola\s+amarrada|saco\s+amarrado|saco\s+opaco\s+fechado|sacola\s+cheia)\b/.test(
+    combined,
+  );
+}
+
+export function parseVisionPayload(rawText: string): Classification {
   const trimmed = rawText.trim();
   if (!trimmed) {
     return { ok: false, reason: "A IA retornou resposta vazia. Tente escanear novamente." };
@@ -203,14 +226,16 @@ function parseVisionPayload(rawText: string): Classification {
       ? parsed["reasoning"].trim().slice(0, 160)
       : undefined;
 
-  const isClosedBag = parsed["isClosedBag"] === true;
+  const isClosedBag = parsed["isClosedBag"] === true || isClosedBagText(itemName, reasoning);
   if (isClosedBag) {
     return {
       ok: true,
       category: "outros",
-      material: itemName ? `${itemName.slice(0, 90)} (saco fechado)` : "Saco de lixo fechado",
+      material: itemName ? `${itemName.slice(0, 90)} (saco/sacola fechada)` : "Saco ou sacola fechada",
       confidence: 0.92,
-      ...(reasoning ? { reasoning } : { reasoning: "Abra o saco e deposite os itens individualmente." }),
+      ...(reasoning
+        ? { reasoning }
+        : { reasoning: "Sacos e sacolas fechadas são bloqueados. Abra e deposite os itens individualmente." }),
     };
   }
 
@@ -225,24 +250,25 @@ function parseVisionPayload(rawText: string): Classification {
     inferCategoryFromText(`${String(rawCategory ?? "")} ${itemName}`) ??
     "outros";
 
-  const rawConf = Number(parsed["confidence"] ?? 0.92);
-  const confidence =
-    Number.isFinite(rawConf) && rawConf >= 0 && rawConf <= 1
-      ? rawConf
-      : rawConf > 1 && rawConf <= 100
-        ? rawConf / 100
-        : 0.92;
+  const confidence = normalizeUnitScore(parsed["confidence"], 0.92);
 
-  const rawDirty = Number(parsed["dirty_score"] ?? (parsed["isClean"] === false ? 9 : 1));
-  const dirtyScore = Number.isFinite(rawDirty) ? Math.max(0, Math.min(10, rawDirty)) : 1;
-  const explicitlyDirty = parsed["isClean"] === false || dirtyScore >= 8;
+  const rawDirty = Number(parsed["dirty_score"] ?? (parsed["isClean"] === true ? 1 : 6));
+  const dirtyScore = Number.isFinite(rawDirty) ? Math.max(0, Math.min(10, rawDirty)) : 6;
+  const cleanlinessConfidence = normalizeUnitScore(
+    parsed["cleanlinessConfidence"],
+    parsed["isClean"] === true && dirtyScore <= 2 ? 0.85 : 0.4,
+  );
 
-  const isDirtyRecyclable = WASHABLE_CATEGORIES.has(baseCategory) && explicitlyDirty;
+  // Regra conservadora (80%): se não houver confirmação clara de limpeza, envia reciclável para o Hub Lava & Seca
+  const uncertainOrDirty =
+    parsed["isClean"] !== true || dirtyScore >= 3 || cleanlinessConfidence < 0.8;
+
+  const isDirtyRecyclable = WASHABLE_CATEGORIES.has(baseCategory) && uncertainOrDirty;
   const finalCategory: Category = isDirtyRecyclable ? "reciclavel_sujo" : baseCategory;
 
   const cleanName = (itemName || baseCategory).slice(0, 105);
   const material =
-    isDirtyRecyclable && !/suj[oa]/i.test(cleanName) ? `${cleanName} (sujo)` : cleanName;
+    isDirtyRecyclable && !/suj[oa]|lava/i.test(cleanName) ? `${cleanName} (sujo)` : cleanName;
 
   return {
     ok: true,
@@ -263,7 +289,7 @@ async function callDirectGemini(
 
   const generationConfig: Record<string, unknown> = {
     temperature: 0.1,
-    maxOutputTokens: 512,
+    maxOutputTokens: 1024,
     responseMimeType: "application/json",
     responseSchema: GEMINI_RESPONSE_SCHEMA,
   };
@@ -317,7 +343,7 @@ async function classifyWithGeminiDirect(
   images: string[],
 ): Promise<Classification> {
   const parts = images
-    .map((url) => /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(url))
+    .map((url) => /^data:(image\/[a-zA-Z0-9.+-]+)(?:;[^,]+)?;base64,(.+)$/.exec(url))
     .filter((m): m is RegExpExecArray => !!m && !!m[1] && !!m[2])
     .map((m) => ({ inlineData: { mimeType: m[1]!, data: m[2]! } }));
 
@@ -357,8 +383,14 @@ async function classifyWithGeminiDirect(
         continue;
       }
 
+      const parsed = parseVisionPayload(attempt.text);
+      if (!parsed.ok && /vazia|inesperada|Falha ao ler JSON|formato inválido/i.test(parsed.reason)) {
+        lastError = parsed.reason;
+        continue;
+      }
+
       cachedDirectModel = model;
-      return parseVisionPayload(attempt.text);
+      return parsed;
     } catch (err) {
       const isTimeout = err instanceof Error && err.name === "TimeoutError";
       lastError = isTimeout
@@ -387,7 +419,7 @@ async function classifyWithLovableGateway(
         body: JSON.stringify({
           model,
           temperature: 0.1,
-          max_tokens: 512,
+          max_tokens: 1024,
           response_format: { type: "json_object" },
           messages: [
             { role: "system", content: SYSTEM_PROMPT },
@@ -396,7 +428,7 @@ async function classifyWithLovableGateway(
               content: [
                 {
                   type: "text",
-                  text: 'Analise o resíduo e responda apenas JSON: {"objectDetected":true,"item":"...","materialCategory":"plastico|metal|vidro|papel|organico|outros","isClean":true,"isClosedBag":false,"dirty_score":1,"confidence":0.95,"reasoning":"..."}',
+                  text: 'Analise o resíduo e responda apenas JSON: {"objectDetected":true,"item":"...","materialCategory":"plastico|metal|vidro|papel|organico|outros","isClean":false,"isClosedBag":false,"dirty_score":6,"cleanlinessConfidence":0.5,"confidence":0.95,"reasoning":"..."}',
                 },
                 ...images.map((url) => ({
                   type: "image_url" as const,
@@ -418,7 +450,12 @@ async function classifyWithLovableGateway(
         choices?: Array<{ message?: { content?: string } }>;
       };
       const content = json.choices?.[0]?.message?.content ?? "";
-      return parseVisionPayload(content);
+      const parsed = parseVisionPayload(content);
+      if (!parsed.ok && /vazia|inesperada|Falha ao ler JSON|formato inválido/i.test(parsed.reason)) {
+        lastError = parsed.reason;
+        continue;
+      }
+      return parsed;
     } catch {
       lastError = `Não foi possível contactar o gateway de IA (${model}).`;
     }
@@ -491,11 +528,19 @@ export const classifyWaste = createServerFn({ method: "POST" })
     }
 
     const geminiKey = cleanSecret(process.env["GEMINI_API_KEY"]);
+    const lovableKey = cleanSecret(process.env["LOVABLE_API_KEY"]);
+
     if (geminiKey) {
-      return classifyWithGeminiDirect(geminiKey, data.images);
+      const directResult = await classifyWithGeminiDirect(geminiKey, data.images);
+      if (directResult.ok || !lovableKey) {
+        return directResult;
+      }
+      if (/indisponível|Limite|Tempo limite|Falha de rede|Erro \d+/i.test(directResult.reason)) {
+        return classifyWithLovableGateway(lovableKey, data.images);
+      }
+      return directResult;
     }
 
-    const lovableKey = cleanSecret(process.env["LOVABLE_API_KEY"]);
     if (lovableKey) {
       return classifyWithLovableGateway(lovableKey, data.images);
     }

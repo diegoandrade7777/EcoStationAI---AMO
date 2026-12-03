@@ -33,7 +33,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const soundOn = useSoundEnabled();
   const station = useQuery({
     queryKey: ["station", stationId],
-    enabled: !!stationId && ctx.roles.length > 0,
+    enabled: !!stationId,
     refetchInterval: 30000,
     queryFn: async () =>
       (
@@ -68,7 +68,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             className="flex min-w-0 items-center justify-center gap-1 overflow-x-auto rounded-xl bg-primary-foreground/5 p-1 lg:flex-1"
             aria-label="Módulos"
           >
-            {modules.map((m) => (
+            {(ctx.isAdmin ? modules : modules.filter((m) => m.to === "/totem")).map((m) => (
               <Link
                 key={m.to}
                 to={m.to}
@@ -125,7 +125,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <div className="max-w-36 min-w-0 text-left text-[11px] leading-tight">
                 <div className="truncate font-bold">{ctx.user.email}</div>
                 <div className="mt-0.5 text-primary-foreground/60">
-                  {ctx.isAdmin ? "Administrador" : ctx.roles.length ? "Operador" : "Sem permissão"}
+                  {ctx.isAdmin ? "Administrador" : ctx.roles.length ? "Operador" : "Cidadão"}
                 </div>
               </div>
             </div>

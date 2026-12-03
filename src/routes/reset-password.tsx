@@ -37,13 +37,12 @@ function Reset() {
               Definir nova senha
             </h1>
             <p className="mt-1.5 text-xs text-muted-foreground">
-              Escolha uma senha com pelo menos 8 caracteres.
+              Escolha sua nova senha.
             </p>
           </div>
           <Input
             type="password"
             required
-            minLength={8}
             value={pw}
             onChange={(e) => setPw(e.target.value)}
             placeholder="Nova senha"

@@ -50,7 +50,7 @@ const SYSTEM_PROMPT = [
   "   - Só marque isClean = true, dirty_score de 0 a 2 e cleanlinessConfidence >= 0.80 quando for VISIVELMENTE POSSÍVEL confirmar com pelo menos 80% de certeza que o item reciclável (plastico, metal, vidro, papel) está limpo e seco (ex.: garrafa PET transparente vazia/seca ou só com gotículas transparentes de água, folha de papel limpa e seca, pote transparente visivelmente limpo).",
   "   - EM CASO DE DÚVIDA, ENVIE PARA MATERIAL RECICLÁVEL SUJO (Hub Lava & Seca): Se NÃO der para saber com certeza se a lata, garrafa ou material reciclável está limpo — como latas de alumínio/aço (cujo interior é escuro/invisível), garrafas ou potes opacos/escuros, caixinhas Tetra Pak, embalagens fechadas/amassadas, umidade, manchas, óleo, gordura, resto de comida, molho, líquido escuro/colorido (café, refrigerante, suco) ou iluminação ruim — marque OBRIGATORIAMENTE isClean = false, dirty_score entre 5 e 10, e cleanlinessConfidence < 0.80.",
   "4. EXCEÇÃO ABSOLUTA — SACOS DE LIXO FECHADOS E SACOLAS FECHADAS: Se for um saco de lixo fechado (preto, azul, branco, etc.) ou QUALQUER sacola fechada/amarrada em geral (sacola plástica de mercado fechada/cheia, sacola de papel fechada, pacote opaco fechado que impeça ver o interior), marque isClosedBag = true e materialCategory = outros. NUNCA envie sacos fechados ou sacolas fechadas para reciclável sujo (Hub Lava & Seca).",
-  "Responda EXCLUSIVAMENTE com um objeto JSON válido.",
+  "Seja direto: preencha reasoning com no máximo 8 palavras. Responda EXCLUSIVAMENTE com um objeto JSON válido.",
 ].join("\n");
 
 const GEMINI_RESPONSE_SCHEMA = {
@@ -289,7 +289,7 @@ async function callDirectGemini(
 
   const generationConfig: Record<string, unknown> = {
     temperature: 0.1,
-    maxOutputTokens: 1024,
+    maxOutputTokens: 320,
     responseMimeType: "application/json",
     responseSchema: GEMINI_RESPONSE_SCHEMA,
   };
@@ -316,7 +316,7 @@ async function callDirectGemini(
       ],
       generationConfig,
     }),
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(12000),
   });
 
   const raw = await res.text();
@@ -419,7 +419,7 @@ async function classifyWithLovableGateway(
         body: JSON.stringify({
           model,
           temperature: 0.1,
-          max_tokens: 1024,
+          max_tokens: 320,
           response_format: { type: "json_object" },
           messages: [
             { role: "system", content: SYSTEM_PROMPT },
@@ -438,7 +438,7 @@ async function classifyWithLovableGateway(
             },
           ],
         }),
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(12000),
       });
 
       if (!res.ok) {
@@ -504,7 +504,7 @@ export const classifyWaste = createServerFn({ method: "POST" })
           method: "POST",
           headers: externalHeaders(),
           body: JSON.stringify({ images: data.images }),
-          signal: AbortSignal.timeout(15000),
+          signal: AbortSignal.timeout(12000),
         });
         if (!res.ok)
           return { ok: false, reason: `Serviço de IA respondeu com erro (${res.status}).` };

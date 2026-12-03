@@ -26,13 +26,32 @@ export const DESTINATIONS = [
 ] as const;
 export type Destination = (typeof DESTINATIONS)[number];
 export const DESTINATION_LABEL: Record<Destination, string> = {
-  seco: "Material reciclável",
+  seco: "Material reciclável limpo",
   lava_seca: "Hub Lava & Seca",
   bloqueado: "Orgânico",
   nao_reciclavel: "Material Não reciclável",
   vidro: "Vidro",
 };
 
+export const DEFAULT_DESTINATION_BY_CATEGORY: Record<Category, Destination> = {
+  plastico: "seco",
+  metal: "seco",
+  papel: "seco",
+  vidro: "vidro",
+  reciclavel_sujo: "lava_seca",
+  organico: "bloqueado",
+  outros: "nao_reciclavel",
+};
+
+export const DEFAULT_POINTS_BY_CATEGORY: Record<Category, number> = {
+  plastico: 10,
+  metal: 15,
+  papel: 8,
+  vidro: 12,
+  reciclavel_sujo: 8,
+  organico: 5,
+  outros: 0,
+};
 /** Default occupancy alert threshold (percent); the live value lives in app_settings. */
 export const DEFAULT_ALERT_THRESHOLD = 70;
 /** A station counts as connected when it reported within this window. */

@@ -24,3 +24,48 @@ export const listAccounts = createServerFn({ method: "POST" })
       roles: (roles ?? []).filter((r) => r.user_id === u.id).map((r) => r.role),
     }));
   });
+
+export const grantCitizenCredits = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { citizenId: string; points: number; reason?: string }) => {
+    const pts = Math.round(Number(input.points));
+    if (!input.citizenId || !Number.isFinite(pts) || pts < 1 || pts > 100000) {
+      throw new Error("Informe uma quantidade válida entre 1 e 100.000 créditos.");
+    }
+    return {
+      citizenId: input.citizenId,
+      points: pts,
+      reason: typeof input.reason === "string" ? input.reason.trim().slice(0, 80) : "",
+    };
+  })
+  .handler(async ({ context, data }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: citizen } = await supabaseAdmin
+      .from("citizens")
+      .select("id,name")
+      .eq("id", data.citizenId)
+      .maybeSingle();
+
+    if (!citizen) throw new Error("Cidadão não encontrado.");
+
+    const label = data.reason
+      ? `Crédito admin: ${data.reason}`.slice(0, 120)
+      : "Crédito administrativo (EcoPoints)";
+
+    const { error } = await supabaseAdmin.from("discards").insert({
+      citizen_id: data.citizenId,
+      station_id: null,
+      operator_id: context.userId,
+      category: "outros",
+      material: label,
+      confidence: 1,
+      destination: "seco",
+      points: data.points,
+      status: "confirmado",
+    });
+
+    if (error) throw new Error(error.message);
+    return { ok: true, points: data.points, name: citizen.name };
+  });

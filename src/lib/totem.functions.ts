@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- server-side Supabase RPCs and metadata */
+/* eslint-disable @typescript-eslint/no-explicit-any -- server-side Supabase queries and metadata */
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
@@ -10,14 +10,84 @@ export type TotemCitizen = {
   points: number;
 };
 
-function generateNumericIdFromUuid(userId: string): string {
-  let hash = 2166136261;
-  for (let i = 0; i < userId.length; i++) {
-    hash ^= userId.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
+const DEFAULT_PUBLIC_REWARDS = [
+  {
+    title: "1 Ticket de Ônibus",
+    category_id: "transporte",
+    cost_points: 500,
+    discount_brl: null,
+    description: "Crédito equivalente a 1 passagem de ônibus urbano.",
+    conditions: "Válido para 1 passagem de ônibus urbano. Apresente o código do voucher.",
+    stock: 999,
+    validity_days: 30,
+  },
+  {
+    title: "1 Casquinha no McDonald's",
+    category_id: "supermercado",
+    cost_points: 700,
+    discount_brl: null,
+    description: "Vale 1 casquinha tradicional no McDonald's.",
+    conditions: "Válido para 1 casquinha tradicional no McDonald's. Apresente o código do voucher.",
+    stock: 999,
+    validity_days: 30,
+  },
+] as const;
+
+async function ensureDefaultRewards(supabaseAdmin: any): Promise<void> {
+  const { data: existing } = await supabaseAdmin
+    .from("rewards")
+    .select("id,title,active,authorized_operation,stock,cost_points");
+
+  const rows = (existing ?? []) as Array<{
+    id: string;
+    title: string;
+    active: boolean;
+    authorized_operation: boolean;
+    stock: number;
+    cost_points: number;
+  }>;
+
+  for (const def of DEFAULT_PUBLIC_REWARDS) {
+    const match = rows.find((r) => r.title.toLowerCase() === def.title.toLowerCase());
+    if (!match) {
+      await supabaseAdmin.from("rewards").insert({
+        title: def.title,
+        category_id: def.category_id,
+        cost_points: def.cost_points,
+        discount_brl: def.discount_brl,
+        description: def.description,
+        conditions: def.conditions,
+        stock: def.stock,
+        validity_days: def.validity_days,
+        active: true,
+        authorized_operation: true,
+      });
+    } else if (!match.active || !match.authorized_operation || match.cost_points !== def.cost_points) {
+      await supabaseAdmin
+        .from("rewards")
+        .update({
+          active: true,
+          authorized_operation: true,
+          cost_points: def.cost_points,
+          stock: Math.max(match.stock, 50),
+          conditions: def.conditions,
+        })
+        .eq("id", match.id);
+    }
   }
-  const num = (hash >>> 0) % 90000000;
-  return String(10000000 + num);
+}
+
+async function getNextSequentialNumber(supabaseAdmin: any): Promise<number> {
+  const { data } = await supabaseAdmin.from("citizens").select("ra");
+  let maxSeq = 0;
+  for (const row of (data ?? []) as Array<{ ra: string | null }>) {
+    const ra = (row.ra ?? "").trim();
+    if (/^\d{1,6}$/.test(ra)) {
+      const n = Number.parseInt(ra, 10);
+      if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+    }
+  }
+  return maxSeq + 1;
 }
 
 async function isStaffUser(supabaseAdmin: any, userId: string): Promise<boolean> {
@@ -36,66 +106,73 @@ async function ensureUserCitizen(supabaseAdmin: any, userId: string): Promise<To
 
   const user = userRes.user;
   const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
-  const rawRa = typeof meta["ra"] === "string" ? meta["ra"].trim() : "";
-  const ra = rawRa || generateNumericIdFromUuid(userId);
+  const existingRa = typeof meta["ra"] === "string" ? meta["ra"].trim() : "";
 
-  if (!rawRa) {
-    await supabaseAdmin.auth.admin.updateUserById(userId, {
-      user_metadata: { ...meta, ra },
-    });
-  }
+  if (existingRa) {
+    const { data: existing } = await supabaseAdmin
+      .from("citizen_balances")
+      .select("id,ra,name,status,points")
+      .eq("ra", existingRa)
+      .maybeSingle();
 
-  const { data: existing } = await supabaseAdmin
-    .from("citizen_balances")
-    .select("id,ra,name,status,points")
-    .eq("ra", ra)
-    .maybeSingle();
-
-  if (existing && existing.id) {
-    return {
-      id: existing.id,
-      ra: existing.ra ?? ra,
-      name: existing.name ?? "Cidadão",
-      status: existing.status ?? "ativo",
-      points: Number(existing.points ?? 0),
-    };
+    if (existing && existing.id) {
+      return {
+        id: existing.id,
+        ra: existing.ra ?? existingRa,
+        name: existing.name ?? "Cidadão",
+        status: existing.status ?? "ativo",
+        points: Number(existing.points ?? 0),
+      };
+    }
   }
 
   const metaName = typeof meta["name"] === "string" ? meta["name"].trim() : "";
   const emailName = (user.email ?? "").split("@")[0]?.trim() || "";
-  const displayName = (metaName || emailName || `Cidadão ${ra.slice(-4)}`).slice(0, 80);
+  let nextNum = existingRa ? 0 : await getNextSequentialNumber(supabaseAdmin);
 
-  const { data: inserted, error: insertErr } = await supabaseAdmin
-    .from("citizens")
-    .insert({ ra, name: displayName, status: "ativo" })
-    .select("id,ra,name,status")
-    .single();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const candidateRa = existingRa && attempt === 0 ? existingRa : String(nextNum + attempt).padStart(4, "0");
+    const displayName = (metaName || emailName || `Cidadão ${candidateRa}`).slice(0, 80);
 
-  if (insertErr || !inserted) {
-    const { data: retry } = await supabaseAdmin
-      .from("citizen_balances")
-      .select("id,ra,name,status,points")
-      .eq("ra", ra)
-      .maybeSingle();
-    if (retry && retry.id) {
+    const { data: inserted, error: insertErr } = await supabaseAdmin
+      .from("citizens")
+      .insert({ ra: candidateRa, name: displayName, status: "ativo" })
+      .select("id,ra,name,status")
+      .single();
+
+    if (!insertErr && inserted) {
+      await supabaseAdmin.auth.admin.updateUserById(userId, {
+        user_metadata: { ...meta, ra: candidateRa },
+      });
       return {
-        id: retry.id,
-        ra: retry.ra ?? ra,
-        name: retry.name ?? displayName,
-        status: retry.status ?? "ativo",
-        points: Number(retry.points ?? 0),
+        id: inserted.id,
+        ra: inserted.ra,
+        name: inserted.name,
+        status: inserted.status,
+        points: 0,
       };
     }
-    throw new Error(insertErr?.message ?? "Não foi possível criar seu perfil de reciclagem.");
+
+    if (existingRa && attempt === 0) {
+      const { data: retry } = await supabaseAdmin
+        .from("citizen_balances")
+        .select("id,ra,name,status,points")
+        .eq("ra", existingRa)
+        .maybeSingle();
+      if (retry && retry.id) {
+        return {
+          id: retry.id,
+          ra: retry.ra ?? existingRa,
+          name: retry.name ?? displayName,
+          status: retry.status ?? "ativo",
+          points: Number(retry.points ?? 0),
+        };
+      }
+      nextNum = await getNextSequentialNumber(supabaseAdmin);
+    }
   }
 
-  return {
-    id: inserted.id,
-    ra: inserted.ra,
-    name: inserted.name,
-    status: inserted.status,
-    points: 0,
-  };
+  throw new Error("Não foi possível criar seu perfil de reciclagem.");
 }
 
 async function assertCitizenAccess(
@@ -114,6 +191,8 @@ export const getTotemBootstrap = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async () => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    await ensureDefaultRewards(supabaseAdmin);
+
     const [stationsRes, rulesRes, rewardsRes] = await Promise.all([
       supabaseAdmin.from("stations").select("id,name").order("name"),
       supabaseAdmin.from("material_rules").select("*"),
@@ -179,15 +258,50 @@ export const confirmTotemDiscard = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     await assertCitizenAccess(supabaseAdmin, context.userId, data.citizenId);
-    const { data: rpcData, error } = await supabaseAdmin.rpc("confirm_discard", {
-      _citizen_id: data.citizenId,
-      _station_id: data.stationId,
-      _category: data.category,
-      _material: data.material,
-      _confidence: data.confidence,
-    });
-    if (error) throw new Error(error.message);
-    return rpcData;
+
+    const [{ data: citizen }, { data: station }, { data: rule }] = await Promise.all([
+      supabaseAdmin.from("citizens").select("id,status").eq("id", data.citizenId).maybeSingle(),
+      supabaseAdmin.from("stations").select("id,status").eq("id", data.stationId).maybeSingle(),
+      supabaseAdmin
+        .from("material_rules")
+        .select("category,destination,points,active")
+        .eq("category", data.category)
+        .maybeSingle(),
+    ]);
+
+    if (!citizen || citizen.status !== "ativo") {
+      throw new Error("Cidadão inexistente ou bloqueado.");
+    }
+    if (!station || station.status !== "ativa") {
+      throw new Error("Selecione uma estação ativa para confirmar o descarte.");
+    }
+    if (!rule || !rule.active || !rule.destination || rule.points == null) {
+      throw new Error("Regra de material não configurada ou inativa.");
+    }
+
+    const awardedPoints = rule.destination === "nao_reciclavel" ? 0 : Number(rule.points);
+
+    const { data: inserted, error } = await supabaseAdmin
+      .from("discards")
+      .insert({
+        citizen_id: data.citizenId,
+        station_id: data.stationId,
+        operator_id: context.userId,
+        category: data.category,
+        material: data.material.trim().slice(0, 120),
+        confidence: data.confidence,
+        destination: rule.destination,
+        points: awardedPoints,
+        status: "confirmado",
+      })
+      .select("*")
+      .single();
+
+    if (error || !inserted) {
+      throw new Error(error?.message ?? "Não foi possível registrar o descarte.");
+    }
+
+    return inserted;
   });
 
 export const redeemTotemReward = createServerFn({ method: "POST" })
@@ -203,12 +317,82 @@ export const redeemTotemReward = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     await assertCitizenAccess(supabaseAdmin, context.userId, data.citizenId);
-    const { data: rpcData, error } = await supabaseAdmin.rpc("redeem_reward", {
-      _citizen_id: data.citizenId,
-      _reward_id: data.rewardId,
-      _request_id: data.requestId,
-      _station_id: data.stationId ?? undefined,
+
+    const { data: existing } = await supabaseAdmin
+      .from("reward_redemptions")
+      .select("*")
+      .eq("request_id", data.requestId)
+      .maybeSingle();
+
+    if (existing) return existing;
+
+    const [{ data: wallet }, { data: reward }] = await Promise.all([
+      supabaseAdmin
+        .from("citizen_balances")
+        .select("id,status,points")
+        .eq("id", data.citizenId)
+        .maybeSingle(),
+      supabaseAdmin.from("rewards").select("*").eq("id", data.rewardId).maybeSingle(),
+    ]);
+
+    if (!wallet || wallet.status !== "ativo") {
+      throw new Error("Cidadão inexistente ou bloqueado.");
+    }
+    if (!reward || !reward.active || !reward.authorized_operation) {
+      throw new Error("Recompensa indisponível no momento.");
+    }
+    if (reward.stock < 1) {
+      throw new Error("Recompensa sem estoque disponível.");
+    }
+    if (Number(wallet.points ?? 0) < reward.cost_points) {
+      throw new Error("Saldo de EcoPoints insuficiente para este resgate.");
+    }
+
+    const { data: updatedReward, error: stockErr } = await supabaseAdmin
+      .from("rewards")
+      .update({ stock: reward.stock - 1 })
+      .eq("id", reward.id)
+      .gte("stock", 1)
+      .select("id")
+      .maybeSingle();
+
+    if (stockErr || !updatedReward) {
+      throw new Error("Recompensa sem estoque disponível.");
+    }
+
+    const expiresAt =
+      reward.validity_days != null
+        ? new Date(Date.now() + reward.validity_days * 86400000).toISOString()
+        : null;
+
+    const { data: redemption, error: redErr } = await supabaseAdmin
+      .from("reward_redemptions")
+      .insert({
+        citizen_id: data.citizenId,
+        reward_id: reward.id,
+        station_id: data.stationId ?? null,
+        operator_id: context.userId,
+        request_id: data.requestId,
+        reward_title: reward.title,
+        category_id: reward.category_id,
+        conditions: reward.conditions,
+        discount_brl: reward.discount_brl,
+        points: reward.cost_points,
+        expires_at: expiresAt,
+      })
+      .select("*")
+      .single();
+
+    if (redErr || !redemption) {
+      await supabaseAdmin.from("rewards").update({ stock: reward.stock }).eq("id", reward.id);
+      throw new Error(redErr?.message ?? "Não foi possível gerar o voucher.");
+    }
+
+    await supabaseAdmin.from("reward_events").insert({
+      redemption_id: redemption.id,
+      action: "resgate",
+      actor_id: context.userId,
     });
-    if (error) throw new Error(error.message);
-    return rpcData;
+
+    return redemption;
   });

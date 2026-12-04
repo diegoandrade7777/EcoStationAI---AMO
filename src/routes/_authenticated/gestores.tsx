@@ -100,6 +100,7 @@ import {
   OCCUPANCY_LABEL,
   num,
   occupancyLevel,
+  simulatedSensorProfile,
   pageHead,
   revenue,
   toCsv,
@@ -855,7 +856,7 @@ function Telemetry({ isAdmin }: { isAdmin: boolean }) {
   const nameOf = (id: string | null) => stationsList.find((s) => s.id === id)?.name ?? "Estação";
 
   // Build unified bin monitoring list integrated with registered stations and real sensor readings.
-  // When a station/compartment has no physical sensor reading yet, it stays ready with "sem_leitura".
+  // For stations matching "térreo" or "teste" without physical sensor readings yet, simulate sensor data.
   const binSnapshots = useMemo(() => {
     const items: Array<{
       key: string;
@@ -866,14 +867,17 @@ function Telemetry({ isAdmin }: { isAdmin: boolean }) {
       fillPercent: number | null;
       recordedAt: string | null;
       level: OccupancyLevel;
+      simulated: boolean;
     }> = [];
 
     for (const st of stationsList) {
+      const simProfile = simulatedSensorProfile(st.name, st.location);
       for (const comp of DESTINATIONS) {
         const reading = latestList.find(
           (r) => r.station_id === st.id && r.compartment === comp,
         );
-        const fill = reading?.fill_percent ?? null;
+        const simulated = !reading && simProfile != null;
+        const fill = reading?.fill_percent ?? (simProfile ? simProfile[comp] : null);
         items.push({
           key: `${st.id}-${comp}`,
           stationId: st.id,
@@ -881,8 +885,9 @@ function Telemetry({ isAdmin }: { isAdmin: boolean }) {
           stationStatus: st.status,
           compartment: comp,
           fillPercent: fill,
-          recordedAt: reading?.recorded_at ?? null,
+          recordedAt: reading?.recorded_at ?? (simulated ? new Date().toISOString() : null),
           level: occupancyLevel(fill, threshold),
+          simulated,
         });
       }
     }
@@ -908,7 +913,7 @@ function Telemetry({ isAdmin }: { isAdmin: boolean }) {
   const collectionAlerts = binSnapshots.filter(
     (b) => b.level === "prioritaria" || b.level === "atingido",
   );
-  const stationsWithSensors = new Set(latestList.map((r) => r.station_id).filter(Boolean)).size;
+  const stationsWithSensors = new Set(binSnapshots.filter((b) => b.fillPercent != null).map((b) => b.stationId)).size;
   const visibleBins =
     filter === "todas" ? binSnapshots : binSnapshots.filter((b) => b.level === filter);
 
@@ -1132,7 +1137,18 @@ function Telemetry({ isAdmin }: { isAdmin: boolean }) {
                         )}
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">
-                        {b.recordedAt ? dateTime(b.recordedAt) : "—"}
+                        {b.recordedAt ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            {dateTime(b.recordedAt)}
+                            {b.simulated && (
+                              <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+                                Simulado
+                              </Badge>
+                            )}
+                          </span>
+                        ) : (
+                          "—"
+                        )}
                       </TableCell>
                     </TableRow>
                   );

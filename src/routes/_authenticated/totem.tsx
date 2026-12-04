@@ -558,7 +558,7 @@ function Totem() {
           citizenId: citizen.id,
           rewardId: reward.id,
           requestId: crypto.randomUUID(),
-          stationId: stationId ?? undefined,
+          ...(stationId ? { stationId } : {}),
         },
       });
       playSound("success");

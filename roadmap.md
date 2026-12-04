@@ -23,3 +23,8 @@
 - [ ] Implementar carteira derivada, movimentações, recompensas, cupons, estoque e estornos seguros.
 - [ ] Integrar loja assistida, administração e indicadores de recompensas na Gestão e ESG.
 - [ ] Testar fluxos completos e entregar relatório de auditoria com dependências externas.
+
+## Pitch publicitário cinematográfico
+- [ ] Preparar roteiro de 90 segundos, capturas reais e storyboard para aprovação.
+- [ ] Produzir cenas em 16:9 Full HD, narração brasileira, trilha e legendas após aprovação do storyboard e custo.
+- [ ] Revisar e entregar o vídeo completo sem alegações de integrações ou resultados não comprovados.

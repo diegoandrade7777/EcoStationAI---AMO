@@ -377,7 +377,7 @@ export const redeemTotemReward = createServerFn({ method: "POST" })
       citizenId: string;
       rewardId: string;
       requestId: string;
-      stationId?: string;
+      stationId?: string | undefined;
     }) => input,
   )
   .handler(async ({ context, data }) => {

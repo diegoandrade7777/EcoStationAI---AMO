@@ -4,6 +4,8 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   DEFAULT_DESTINATION_BY_CATEGORY,
   DEFAULT_POINTS_BY_CATEGORY,
+  DEFAULT_PRICE_PER_KG_BY_CATEGORY,
+  DEFAULT_WEIGHT_KG_BY_CATEGORY,
   type Category,
 } from "@/lib/ecostation";
 
@@ -199,13 +201,14 @@ async function assertCitizenAccess(
 async function ensureDefaultMaterialRules(supabaseAdmin: any): Promise<void> {
   const { data: existing } = await supabaseAdmin
     .from("material_rules")
-    .select("category,destination,points,active");
+    .select("category,destination,points,price_per_kg,active");
 
-  const map = new Map<string, { destination: string | null; points: number | null; active: boolean }>();
+  const map = new Map<string, { destination: string | null; points: number | null; price_per_kg: number | null; active: boolean }>();
   for (const row of (existing ?? []) as Array<{
     category: string;
     destination: string | null;
     points: number | null;
+      price_per_kg: number | null;
     active: boolean;
   }>) {
     map.set(row.category, row);
@@ -220,6 +223,7 @@ async function ensureDefaultMaterialRules(supabaseAdmin: any): Promise<void> {
         category: cat,
         destination: targetDest,
         points: targetPts,
+        price_per_kg: DEFAULT_PRICE_PER_KG_BY_CATEGORY[cat],
         active: true,
       });
     } else if (
@@ -229,7 +233,12 @@ async function ensureDefaultMaterialRules(supabaseAdmin: any): Promise<void> {
     ) {
       await supabaseAdmin
         .from("material_rules")
-        .update({ destination: targetDest, points: cur.points ?? targetPts, active: true })
+        .update({ destination: targetDest, points: cur.points ?? targetPts, price_per_kg: cur.price_per_kg ?? DEFAULT_PRICE_PER_KG_BY_CATEGORY[cat], active: true })
+        .eq("category", cat);
+    } else if (cur.price_per_kg === null) {
+      await supabaseAdmin
+        .from("material_rules")
+        .update({ price_per_kg: DEFAULT_PRICE_PER_KG_BY_CATEGORY[cat] })
         .eq("category", cat);
     }
   }
@@ -348,6 +357,7 @@ export const confirmTotemDiscard = createServerFn({ method: "POST" })
         confidence: data.confidence,
         destination: resolvedDest,
         points: awardedPoints,
+            weight_kg: DEFAULT_WEIGHT_KG_BY_CATEGORY[catKey] ?? 0.05,
         status: "confirmado",
       })
       .select("*")

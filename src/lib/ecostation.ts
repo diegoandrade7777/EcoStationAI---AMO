@@ -293,3 +293,36 @@ export function validCoords(lat: number | null, lng: number | null): boolean {
 export const dateOnly = (iso: string | null) =>
   iso ? new Date(iso.length === 10 ? iso + "T12:00:00" : iso).toLocaleDateString("pt-BR") : "—";
 
+const SIMULATED_PROFILE_TERREO: Record<Destination, number> = {
+  seco: 92,
+  lava_seca: 76,
+  vidro: 64,
+  bloqueado: 42,
+  nao_reciclavel: 58,
+};
+
+const SIMULATED_PROFILE_TESTE: Record<Destination, number> = {
+  seco: 74,
+  lava_seca: 91,
+  vidro: 35,
+  bloqueado: 61,
+  nao_reciclavel: 48,
+};
+
+function normalizeSearch(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+export function simulatedSensorProfile(
+  stationName: string,
+  stationLocation?: string | null,
+): Record<Destination, number> | null {
+  const hay = normalizeSearch(`${stationName} ${stationLocation ?? ""}`);
+  if (hay.includes("terreo")) return SIMULATED_PROFILE_TERREO;
+  if (hay.includes("teste")) return SIMULATED_PROFILE_TESTE;
+  return null;
+}
+

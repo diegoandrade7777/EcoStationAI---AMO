@@ -149,7 +149,7 @@ export const seedSymposiumData = createServerFn({ method: "POST" })
         { station_id: st1, compartment: "nao_reciclavel", fill_percent: 38, recorded_at: new Date(now - 8 * 60000).toISOString() },
         { station_id: st2, compartment: "lava_seca", fill_percent: 49, recorded_at: new Date(now - 5 * 60000).toISOString() },
       ];
-      await supabaseAdmin.from("telemetry_reading").insert(telemetryRows);
+      await supabaseAdmin.from("telemetry_readings").insert(telemetryRows);
       await supabaseAdmin
         .from("stations")
         .update({ last_seen_at: new Date(now).toISOString() })

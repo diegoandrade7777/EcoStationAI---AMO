@@ -11,6 +11,7 @@ import {
   dateOnly,
   dateTime,
   isAlert,
+  occupancyLevel,
   isStationOnline,
   maintenanceAlert,
   num,
@@ -74,12 +75,18 @@ export function useNotifications(isAdmin: boolean) {
   const nameOf = (id: string | null) => stations.data?.find((s) => s.id === id)?.name ?? "Estação";
   const items: Notice[] = [];
   for (const r of latest.data ?? []) {
-    if (!isAlert(r.fill_percent ?? 0, threshold)) continue;
+    const fill = r.fill_percent ?? 0;
+    if (!isAlert(fill, threshold)) continue;
+    const level = occupancyLevel(fill, threshold);
+    const compLabel = DESTINATION_LABEL[r.compartment as Destination] ?? r.compartment;
     items.push({
       id: `t-${r.id}`,
       kind: "telemetria",
-      title: `Ocupação em ${num(r.fill_percent ?? 0)}%`,
-      detail: `${nameOf(r.station_id)} · ${DESTINATION_LABEL[r.compartment as Destination] ?? r.compartment} · limite ${threshold}%`,
+      title:
+        level === "prioritaria"
+          ? `Coleta prioritária · ${nameOf(r.station_id)} (${num(fill)}%)`
+          : `Solicitar caminhão de coleta · ${nameOf(r.station_id)} (${num(fill)}%)`,
+      detail: `${compLabel} em ${num(fill)}% (limite ${threshold}%) · Solicitar caminhão de coleta`,
       tab: "telemetria",
     });
   }
@@ -197,3 +204,4 @@ export function NotificationBell({ isAdmin }: { isAdmin: boolean }) {
     </Popover>
   );
 }
+

@@ -45,7 +45,7 @@ const SYSTEM_PROMPT = [
   "   - metal: latas de alumínio (refrigerante, cerveja), latas de aço (conserva, leite), tampas metálicas, marmitex/papel alumínio.",
   "   - vidro: garrafas de vidro, potes de conserva, frascos de molho/perfume, copos de vidro.",
   "   - papel: folhas de papel, papelão, caixas, jornais, revistas, caixinhas Tetra Pak/longa vida, sacolas de papel VAZIAS e ABERTAS.",
-  "   - outros: rejeitos não recicláveis, isopor sujo, pilhas, baterias, eletrônicos, bitucas, fraldas, OU qualquer saco de lixo fechado / sacola fechada.",
+  "   - outros: rejeitos não recicláveis, tecidos/roupas/meias/calçados, eletrônicos (smartphone, celular, carregador, fone, cabos), pilhas, baterias, isopor sujo, bitucas, fraldas, OU qualquer saco de lixo fechado / sacola fechada (NUNCA classifique tecidos ou eletrônicos como organico).",
   "3. PROTOCOLO CONTAMINAÇÃO ZERO — REGRA CONSERVADORA DE 80% (isClean, dirty_score de 0 a 10 e cleanlinessConfidence de 0.0 a 1.0):",
   "   - Só marque isClean = true, dirty_score de 0 a 2 e cleanlinessConfidence >= 0.80 quando for VISIVELMENTE POSSÍVEL confirmar com pelo menos 80% de certeza que o item reciclável (plastico, metal, vidro, papel) está limpo e seco (ex.: garrafa PET transparente vazia/seca ou só com gotículas transparentes de água, folha de papel limpa e seca, pote transparente visivelmente limpo).",
   "   - EM CASO DE DÚVIDA, ENVIE PARA MATERIAL RECICLÁVEL SUJO (Hub Lava & Seca): Se NÃO der para saber com certeza se a lata, garrafa ou material reciclável está limpo — como latas de alumínio/aço (cujo interior é escuro/invisível), garrafas ou potes opacos/escuros, caixinhas Tetra Pak, embalagens fechadas/amassadas, umidade, manchas, óleo, gordura, resto de comida, molho, líquido escuro/colorido (café, refrigerante, suco) ou iluminação ruim — marque OBRIGATORIAMENTE isClean = false, dirty_score entre 5 e 10, e cleanlinessConfidence < 0.80.",
@@ -150,7 +150,7 @@ function inferCategoryFromText(text: string): Category | null {
   if (/\b(vidro|conserva|frasco)\b/.test(lower)) return "vidro";
   if (/\b(papel|papelao|papelão|caixa|jornal|revista|folha|tetra\s*pak|cartonad[oa])\b/.test(lower))
     return "papel";
-  if (/\b(outros|rejeito|isopor|pilha|bateria|eletronico|eletrônico|saco|sacola|bituca|fralda)\b/.test(lower))
+  if (/\b(outros|rejeito|isopor|pilha|bateria|eletronico|eletrônico|smartphone|celular|telefone|carregador|cabo|fone|notebook|meia|tecido|roupa|pano|calcado|calçado|tenis|tênis|saco|sacola|bituca|fralda)\b/.test(lower))
     return "outros";
   return null;
 }
@@ -547,3 +547,4 @@ export const classifyWaste = createServerFn({ method: "POST" })
 
     return { ok: false, reason: "Serviço de IA não configurado." };
   });
+

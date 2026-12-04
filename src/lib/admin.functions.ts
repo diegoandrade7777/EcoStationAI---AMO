@@ -130,20 +130,24 @@ export const seedSymposiumData = createServerFn({ method: "POST" })
         if (ins?.id) stationIds.push(ins.id);
       }
     }
-    if (stationIds.length === 0 && existingStations?.length) {
-      stationIds.push(existingStations[0].id);
+    const firstSt = existingStations?.[0];
+    if (stationIds.length === 0 && firstSt) {
+      stationIds.push(firstSt.id);
     }
 
     if (stationIds.length > 0) {
       const now = Date.now();
+      const st0 = stationIds[0]!;
+      const st1 = stationIds[1] ?? st0;
+      const st2 = stationIds[2] ?? st0;
       const telemetryRows = [
-        { station_id: stationIds[0], compartment: "seco", fill_percent: 62, recorded_at: new Date(now - 30 * 60000).toISOString() },
-        { station_id: stationIds[0], compartment: "lava_seca", fill_percent: 78, recorded_at: new Date(now - 20 * 60000).toISOString() },
-        { station_id: stationIds[0], compartment: "vidro", fill_percent: 45, recorded_at: new Date(now - 15 * 60000).toISOString() },
-        { station_id: stationIds[0], compartment: "bloqueado", fill_percent: 54, recorded_at: new Date(now - 12 * 60000).toISOString() },
-        { station_id: stationIds[1] ?? stationIds[0], compartment: "seco", fill_percent: 84, recorded_at: new Date(now - 10 * 60000).toISOString() },
-        { station_id: stationIds[1] ?? stationIds[0], compartment: "nao_reciclavel", fill_percent: 38, recorded_at: new Date(now - 8 * 60000).toISOString() },
-        { station_id: stationIds[2] ?? stationIds[0], compartment: "lava_seca", fill_percent: 49, recorded_at: new Date(now - 5 * 60000).toISOString() },
+        { station_id: st0, compartment: "seco", fill_percent: 62, recorded_at: new Date(now - 30 * 60000).toISOString() },
+        { station_id: st0, compartment: "lava_seca", fill_percent: 78, recorded_at: new Date(now - 20 * 60000).toISOString() },
+        { station_id: st0, compartment: "vidro", fill_percent: 45, recorded_at: new Date(now - 15 * 60000).toISOString() },
+        { station_id: st0, compartment: "bloqueado", fill_percent: 54, recorded_at: new Date(now - 12 * 60000).toISOString() },
+        { station_id: st1, compartment: "seco", fill_percent: 84, recorded_at: new Date(now - 10 * 60000).toISOString() },
+        { station_id: st1, compartment: "nao_reciclavel", fill_percent: 38, recorded_at: new Date(now - 8 * 60000).toISOString() },
+        { station_id: st2, compartment: "lava_seca", fill_percent: 49, recorded_at: new Date(now - 5 * 60000).toISOString() },
       ];
       await supabaseAdmin.from("station_telemetry").insert(telemetryRows);
       await supabaseAdmin
@@ -199,8 +203,8 @@ export const seedSymposiumData = createServerFn({ method: "POST" })
     if (citizenIds.length > 0 && stationIds.length > 0) {
       const now = Date.now();
       const rowsToInsert = sampleDiscards.map((d, idx) => ({
-        citizen_id: citizenIds[idx % citizenIds.length],
-        station_id: stationIds[idx % stationIds.length],
+        citizen_id: citizenIds[idx % citizenIds.length]!,
+        station_id: stationIds[idx % stationIds.length]!,
         operator_id: context.userId,
         category: d.cat,
         material: d.mat,

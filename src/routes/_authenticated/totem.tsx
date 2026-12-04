@@ -248,7 +248,7 @@ function Totem() {
         const track = s.getVideoTracks()[0];
         const caps = track?.getCapabilities?.() as { zoom?: { min?: number } } | undefined;
         if (track && caps?.zoom?.min != null) {
-          await track.applyConstraints({ advanced: [{ zoom: caps.zoom.min } as MediaTrackConstraintSet] });
+          await track.applyConstraints({ advanced: [{ zoom: caps.zoom.min } as unknown as MediaTrackConstraintSet] });
         }
       } catch {
         // Ignora se o navegador não expor controle de zoom

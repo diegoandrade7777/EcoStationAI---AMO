@@ -593,10 +593,12 @@ function Totem() {
     ? OFFLINE_SCENARIOS.find((s) => s.material === result.material)
     : undefined;
   const resolvedDestination: Destination | null = ruleReady
-    ? (rule!.destination as Destination)
+    ? result?.category === "outros" && rule!.destination === "bloqueado"
+      ? "nao_reciclavel"
+      : (rule!.destination as Destination)
     : (offlineScenario?.fallbackDest ?? null);
   const resolvedPoints: number | null = ruleReady
-    ? rule!.destination === "nao_reciclavel"
+    ? resolvedDestination === "nao_reciclavel"
       ? 0
       : rule!.points
     : (offlineScenario?.fallbackPoints ?? null);
@@ -1173,7 +1175,7 @@ function Totem() {
                     result.simulated
                       ? "Pré-visualização em memória"
                       : ruleReady
-                        ? rule!.destination === "nao_reciclavel"
+                        ? resolvedDestination === "nao_reciclavel"
                           ? "Não reciclável"
                           : "Aguardando confirmação"
                         : "Não pode ser registrado"

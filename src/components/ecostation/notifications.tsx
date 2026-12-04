@@ -7,11 +7,13 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useEquipment, useLatest, useSettings, useStations } from "./queries";
 import {
   DEFAULT_ALERT_THRESHOLD,
+  DESTINATIONS,
   DESTINATION_LABEL,
   dateOnly,
   dateTime,
   isAlert,
   occupancyLevel,
+  simulatedSensorProfile,
   isStationOnline,
   maintenanceAlert,
   num,
@@ -19,7 +21,7 @@ import {
 } from "@/lib/ecostation";
 
 export type Notice = {
-  id: string;
+  id: string | null;
   kind: "estacao" | "equipamento" | "telemetria" | "comunicacao" | "atividade";
   title: string;
   detail: string;
@@ -74,7 +76,33 @@ export function useNotifications(isAdmin: boolean) {
   });
   const nameOf = (id: string | null) => stations.data?.find((s) => s.id === id)?.name ?? "Estação";
   const items: Notice[] = [];
-  for (const r of latest.data ?? []) {
+  const realRows = latest.data ?? [];
+  const mergedTelemetry: Array<{
+    id: string | null;
+    station_id: string | null;
+    compartment: string | null;
+    fill_percent: number | null;
+    simulated?: boolean;
+  }> = [...realRows];
+
+  for (const st of stations.data ?? []) {
+    const profile = simulatedSensorProfile(st.name, st.location);
+    if (!profile) continue;
+    for (const comp of DESTINATIONS) {
+      const hasReal = realRows.some((r) => r.station_id === st.id && r.compartment === comp);
+      if (!hasReal) {
+        mergedTelemetry.push({
+          id: `sim-${st.id}-${comp}`,
+          station_id: st.id,
+          compartment: comp,
+          fill_percent: profile[comp],
+          simulated: true,
+        });
+      }
+    }
+  }
+
+  for (const r of mergedTelemetry) {
     const fill = r.fill_percent ?? 0;
     if (!isAlert(fill, threshold)) continue;
     const level = occupancyLevel(fill, threshold);
@@ -86,7 +114,7 @@ export function useNotifications(isAdmin: boolean) {
         level === "prioritaria"
           ? `Coleta prioritária · ${nameOf(r.station_id)} (${num(fill)}%)`
           : `Solicitar caminhão de coleta · ${nameOf(r.station_id)} (${num(fill)}%)`,
-      detail: `${compLabel} em ${num(fill)}% (limite ${threshold}%) · Solicitar caminhão de coleta`,
+      detail: `${compLabel} em ${num(fill)}% (limite ${threshold}%) · Solicitar caminhão de coleta${r.simulated ? " · Simulado" : ""}`,
       tab: "telemetria",
     });
   }

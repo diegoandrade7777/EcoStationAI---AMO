@@ -78,7 +78,7 @@ import { CitizensManager } from "@/components/ecostation/citizens-manager";
 import { RulesManager } from "@/components/ecostation/rules-manager";
 import { ActivityLog } from "@/components/ecostation/activity-log";
 import { NoticeList, useNotifications } from "@/components/ecostation/notifications";
-import { listAccounts } from "@/lib/admin.functions";
+import { listAccounts, seedSymposiumData } from "@/lib/admin.functions";
 import { reportDiscards } from "@/lib/analytics";
 import {
   DEFAULT_ALERT_THRESHOLD,
@@ -143,10 +143,13 @@ function Gestores() {
         icon={ShieldCheck}
         tone="gestores"
         action={
+          <div className="flex flex-wrap items-center gap-2">
+            {isAdmin && <SeedDataButton />}
           <Badge variant={isAdmin ? "lime" : "tech"} className="gap-1.5 px-3 py-1.5">
             {isAdmin ? <ShieldCheck className="size-3.5" /> : <UsersRound className="size-3.5" />}
             {isAdmin ? "Acesso de administrador" : "Acesso de operador"}
           </Badge>
+          </div>
         }
       />
       <Tabs value={tab} onValueChange={go} className="space-y-2">
@@ -780,19 +783,67 @@ function Telemetry({ isAdmin }: { isAdmin: boolean }) {
   );
 }
 
+function SeedDataButton() {
+  const qc = useQueryClient();
+  const seedFn = useServerFn(seedSymposiumData);
+  const [busy, setBusy] = useState(false);
+
+  async function runSeed() {
+    setBusy(true);
+    try {
+      const res = await seedFn();
+      toast.success(
+        `Carga aplicada: ${res.stations} estações, ${res.discards} descartes e ${res.telemetry} leituras de telemetria!`,
+      );
+      void qc.invalidateQueries();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao gerar carga de dados.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => void runSeed()}>
+      {busy ? <Loader2 className="animate-spin" /> : <RadioTower className="size-3.5" />}
+      {busy ? "Gerando carga…" : "Gerar carga de dados"}
+    </Button>
+  );
+}
+
 function Destinations({ rows }: { rows: any[] }) {
-  const sum = (k: string) => rows.reduce((a, r) => a + (r[k] ?? 0), 0);
+  const destCounts = useQuery({
+    queryKey: ["discards", "destination-counts"],
+    queryFn: async () => {
+      const { data } = await supabase.from("discards").select("destination").limit(5000);
+      const counts: Record<string, number> = {
+        seco: 0,
+        lava_seca: 0,
+        vidro: 0,
+        bloqueado: 0,
+        nao_reciclavel: 0,
+      };
+      for (const item of data ?? []) {
+        const d = item.destination;
+        if (d) counts[d] = (counts[d] ?? 0) + 1;
+      }
+      return counts;
+    },
+  });
+  const counts = destCounts.data ?? {
+    seco: 0,
+    lava_seca: 0,
+    vidro: 0,
+    bloqueado: 0,
+    nao_reciclavel: 0,
+  };
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       <Panel title="Destino dos resíduos" icon={RouteIcon} tone="tech">
-        {[
-          ["seco_count", "seco"],
-          ["lava_seca_count", "lava_seca"],
-          ["bloqueado_count", "bloqueado"],
-        ].map(([k, d]) => (
-          <div key={k} className="flex justify-between border-b py-2 text-sm last:border-0">
-            <span>{DESTINATION_LABEL[d as Destination]}</span>
-            <span className="font-bold">{num(sum(k!))}</span>
+        {(["seco", "lava_seca", "vidro", "bloqueado", "nao_reciclavel"] as const).map((d) => (
+          <div key={d} className="flex justify-between border-b py-2 text-sm last:border-0">
+            <span>{DESTINATION_LABEL[d]}</span>
+            <span className="font-bold">{num(counts[d] ?? 0)}</span>
           </div>
         ))}
       </Panel>

@@ -2,6 +2,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 const COMPARTMENTS = ["seco", "lava_seca", "bloqueado", "nao_reciclavel", "vidro"];
+
 // Sensors POST { station_id, readings: [{ compartment, fill_percent, recorded_at? }] }
 // with header "Authorization: Bearer <TELEMETRY_INGEST_TOKEN>".
 export const Route = createFileRoute("/api/public/telemetry")({
@@ -47,3 +48,4 @@ export const Route = createFileRoute("/api/public/telemetry")({
     },
   },
 });
+

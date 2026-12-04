@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- loosely typed rows from joined views and external payloads */
 import { createFileRoute } from "@tanstack/react-router";
 
-const COMPARTMENTS = ["seco", "lava_seca", "bloqueado"];
+const COMPARTMENTS = ["seco", "lava_seca", "bloqueado"], "nao_reciclavel", "vidro";
 
 // Sensors POST { station_id, readings: [{ compartment, fill_percent, recorded_at? }] }
 // with header "Authorization: Bearer <TELEMETRY_INGEST_TOKEN>".

@@ -826,12 +826,85 @@ function Permissions({ selfId }: { selfId: string }) {
   );
 }
 
+const COLLECTION_REQUESTS_KEY = "ecostation:collection-requests:v1";
+
+type CollectionRequest = {
+  key: string;
+  stationId: string;
+  stationName: string;
+  compartment: Destination;
+  fillPercent: number;
+  priority: boolean;
+  requestedAt: string;
+  status: "solicitada" | "concluida";
+};
+
 function Telemetry({ isAdmin }: { isAdmin: boolean }) {
   const qc = useQueryClient();
   const settings = useSettings();
   const threshold = settings.data?.alert_threshold ?? DEFAULT_ALERT_THRESHOLD;
   const [t, setT] = useState<string>("");
   const [filter, setFilter] = useState<"todas" | OccupancyLevel>("todas");
+  const [requests, setRequests] = useState<Record<string, CollectionRequest>>({});
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(COLLECTION_REQUESTS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, CollectionRequest>;
+        if (parsed && typeof parsed === "object") setRequests(parsed);
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+  }, []);
+
+  function persistRequests(next: Record<string, CollectionRequest>) {
+    setRequests(next);
+    try {
+      window.localStorage.setItem(COLLECTION_REQUESTS_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage write errors
+    }
+  }
+
+  function requestCollection(bin: {
+    key: string;
+    stationId: string;
+    stationName: string;
+    compartment: Destination;
+    fillPercent: number | null;
+    level: OccupancyLevel;
+  }) {
+    const next: Record<string, CollectionRequest> = {
+      ...requests,
+      [bin.key]: {
+        key: bin.key,
+        stationId: bin.stationId,
+        stationName: bin.stationName,
+        compartment: bin.compartment,
+        fillPercent: bin.fillPercent ?? 0,
+        priority: bin.level === "prioritaria",
+        requestedAt: new Date().toISOString(),
+        status: "solicitada",
+      },
+    };
+    persistRequests(next);
+    toast.success(
+      `Coleta solicitada para ${bin.stationName} (${DESTINATION_LABEL[bin.compartment]}).`,
+    );
+  }
+
+  function completeCollection(key: string, stationName: string, compartment: Destination) {
+    const cur = requests[key];
+    if (!cur) return;
+    const next: Record<string, CollectionRequest> = {
+      ...requests,
+      [key]: { ...cur, status: "concluida" },
+    };
+    persistRequests(next);
+    toast.success(`Coleta concluída em ${stationName} (${DESTINATION_LABEL[compartment]}).`);
+  }
   const latest = useLatest();
   const stations = useQuery({
     queryKey: ["stations"],
@@ -1025,9 +1098,40 @@ function Telemetry({ isAdmin }: { isAdmin: boolean }) {
                       {DESTINATION_LABEL[a.compartment]} · Ocupação em{" "}
                       <strong>{num(a.fillPercent ?? 0)}%</strong> (limite {threshold}%)
                     </div>
-                    <div className="mt-1.5 flex items-center gap-1 text-xs font-semibold">
-                      <Truck className="size-3.5 shrink-0" />
-                      Necessário solicitar caminhão de coleta para esta estação.
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                      {requests[a.key]?.status === "solicitada" ? (
+                        <>
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold">
+                            <CheckCircle2 className="size-3.5 shrink-0" />
+                            Coleta solicitada em {dateTime(requests[a.key]!.requestedAt)}
+                          </span>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2.5 text-xs"
+                            onClick={() => completeCollection(a.key, a.stationName, a.compartment)}
+                          >
+                            Marcar concluída
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <span className="flex items-center gap-1 text-xs font-semibold">
+                            <Truck className="size-3.5 shrink-0" />
+                            Necessário solicitar caminhão de coleta.
+                          </span>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={isPriority ? "destructive" : "default"}
+                            className="h-7 px-2.5 text-xs"
+                            onClick={() => requestCollection(a)}
+                          >
+                            <Truck className="size-3.5" /> Solicitar coleta
+                          </Button>
+                        </>
+                      )}
                     </div>
                   </div>
                 );
@@ -1085,6 +1189,7 @@ function Telemetry({ isAdmin }: { isAdmin: boolean }) {
                   <TableHead className="w-40">Ocupação</TableHead>
                   <TableHead>Status de coleta</TableHead>
                   <TableHead>Última leitura</TableHead>
+                  <TableHead className="text-right">Ação</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -1148,6 +1253,36 @@ function Telemetry({ isAdmin }: { isAdmin: boolean }) {
                           </span>
                         ) : (
                           "—"
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {requests[b.key]?.status === "solicitada" ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <Badge variant="secondary">Coleta solicitada</Badge>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 px-2 text-xs"
+                              onClick={() => completeCollection(b.key, b.stationName, b.compartment)}
+                            >
+                              Concluir
+                            </Button>
+                          </div>
+                        ) : b.level === "prioritaria" ||
+                          b.level === "atingido" ||
+                          b.level === "proximo" ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={b.level === "prioritaria" ? "destructive" : "outline"}
+                            className="h-7 px-2.5 text-xs"
+                            onClick={() => requestCollection(b)}
+                          >
+                            <Truck className="size-3.5" /> Solicitar coleta
+                          </Button>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
                         )}
                       </TableCell>
                     </TableRow>

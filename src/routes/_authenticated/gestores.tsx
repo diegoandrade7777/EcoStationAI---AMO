@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- loosely typed rows from joined views */
 import { RewardsManager } from "@/components/ecostation/rewards-manager";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -12,6 +12,7 @@ import {
   Banknote,
   Bell,
   Building2,
+  CheckCircle2,
   CircleDollarSign,
   Download,
   Gauge,
@@ -23,11 +24,15 @@ import {
   Map as MapIcon,
   MapPin,
   RadioTower,
+  RotateCcw,
   Route as RouteIcon,
+  Save,
   Scale,
   ScrollText,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
+  Truck,
   UsersRound,
   Wrench,
 } from "lucide-react";
@@ -81,19 +86,26 @@ import { NoticeList, useNotifications } from "@/components/ecostation/notificati
 import { listAccounts, seedSymposiumData } from "@/lib/admin.functions";
 import { reportDiscards } from "@/lib/analytics";
 import {
+  CATEGORIES,
   DEFAULT_ALERT_THRESHOLD,
+  DEFAULT_PRICE_PER_KG_BY_CATEGORY,
+  DEFAULT_WEIGHT_KG_BY_CATEGORY,
+  DESTINATIONS,
   DESTINATION_LABEL,
   STATION_STATUS_LABEL,
   brl,
   categoryLabel,
   dateTime,
   isAlert,
+  OCCUPANCY_LABEL,
   num,
+  occupancyLevel,
   pageHead,
   revenue,
   toCsv,
   validCoords,
   type Destination,
+  type OccupancyLevel,
 } from "@/lib/ecostation";
 
 const TABS = [
@@ -182,7 +194,7 @@ function Gestores() {
           <Discards />
         </TabsContent>
         <TabsContent value="destino" className="mt-3">
-          <Finance />
+          <Finance isAdmin={isAdmin} />
         </TabsContent>
         {isAdmin && (
           <>
@@ -430,42 +442,173 @@ function MapTab({ isAdmin }: { isAdmin: boolean }) {
   );
 }
 
-function Finance() {
+const FINANCE_OVERRIDES_KEY = "ecostation:finance-overrides:v1";
+
+type CategoryFinanceOverride = {
+  weight?: string;
+  price?: string;
+};
+
+export type CategoryFinanceRow = {
+  category: string;
+  discard_count: number;
+  weight_kg: number | null;
+  price_per_kg: number | null;
+  weightInput: string;
+  priceInput: string;
+};
+
+function parseDecimalInput(raw: string): number | null {
+  const cleaned = raw.trim().replace(",", ".");
+  if (!cleaned) return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+function Finance({ isAdmin }: { isAdmin: boolean }) {
+  const qc = useQueryClient();
   const stats = useStats();
+  const rules = useQuery({
+    queryKey: ["rules"],
+    queryFn: async () => (await supabase.from("material_rules").select("*")).data ?? [],
+  });
   const citizens = useQuery({
     queryKey: ["citizens", "usage"],
     queryFn: async () =>
       (await supabase.from("citizen_balances").select("discard_count").limit(5000)).data ?? [],
   });
+
+  const [overrides, setOverrides] = useState<Record<string, CategoryFinanceOverride>>({});
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(FINANCE_OVERRIDES_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, CategoryFinanceOverride>;
+        if (parsed && typeof parsed === "object") setOverrides(parsed);
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+  }, []);
+
   const s = stats.data ?? [];
-  const weights = s.filter((r) => r.weight_kg != null);
-  const revs = s
+  const rulesList = rules.data ?? [];
+
+  const categoryRows: CategoryFinanceRow[] = useMemo(() => {
+    const known = new Set<string>(CATEGORIES);
+    for (const r of s) if (r.category) known.add(r.category);
+    return Array.from(known).map((cat) => {
+      const stat = s.find((x) => x.category === cat);
+      const rule = rulesList.find((x) => x.category === cat);
+      const ov = overrides[cat];
+      const dbWeight = stat?.weight_kg ?? null;
+      const dbPrice = stat?.price_per_kg ?? rule?.price_per_kg ?? null;
+      const weightInput =
+        ov?.weight !== undefined ? ov.weight : dbWeight != null ? String(dbWeight) : "";
+      const priceInput =
+        ov?.price !== undefined ? ov.price : dbPrice != null ? String(dbPrice) : "";
+      return {
+        category: cat,
+        discard_count: stat?.discard_count ?? 0,
+        weight_kg: parseDecimalInput(weightInput),
+        price_per_kg: parseDecimalInput(priceInput),
+        weightInput,
+        priceInput,
+      };
+    });
+  }, [s, rulesList, overrides]);
+
+  function updateField(cat: string, field: "weight" | "price", value: string) {
+    setOverrides((prev) => ({
+      ...prev,
+      [cat]: { ...prev[cat], [field]: value },
+    }));
+  }
+
+  function estimateFromDiscards() {
+    const next: Record<string, CategoryFinanceOverride> = {};
+    for (const row of categoryRows) {
+      const cat = row.category as keyof typeof DEFAULT_WEIGHT_KG_BY_CATEGORY;
+      const unitW = DEFAULT_WEIGHT_KG_BY_CATEGORY[cat] ?? 0.1;
+      const defP = DEFAULT_PRICE_PER_KG_BY_CATEGORY[cat] ?? 0;
+      const estimatedW = Math.round(row.discard_count * unitW * 100) / 100;
+      next[row.category] = {
+        weight: String(row.weight_kg ?? estimatedW),
+        price: String(row.price_per_kg ?? defP),
+      };
+    }
+    setOverrides(next);
+    toast.info("Pesos e valores preenchidos com base nos descartes e tabela padrão. Clique em Salvar.");
+  }
+
+  function resetOverrides() {
+    setOverrides({});
+    try {
+      window.localStorage.removeItem(FINANCE_OVERRIDES_KEY);
+    } catch {
+      // Ignore
+    }
+    toast.success("Valores restaurados para os registros do banco de dados.");
+  }
+
+  async function saveFinanceValues() {
+    setSaving(true);
+    try {
+      try {
+        window.localStorage.setItem(FINANCE_OVERRIDES_KEY, JSON.stringify(overrides));
+      } catch {
+        // Ignore storage write errors
+      }
+      if (isAdmin) {
+        const now = new Date().toISOString();
+        for (const row of categoryRows) {
+          const ov = overrides[row.category];
+          if (ov?.price !== undefined) {
+            const parsedPrice = parseDecimalInput(ov.price);
+            const hasRule = rulesList.some((r) => r.category === row.category);
+            if (hasRule) {
+              await supabase
+                .from("material_rules")
+                .update({ price_per_kg: parsedPrice, updated_at: now })
+                .eq("category", row.category);
+            }
+          }
+        }
+        void qc.invalidateQueries({ queryKey: ["rules"] });
+        void qc.invalidateQueries({ queryKey: ["category-stats"] });
+      }
+      toast.success("Pesos e valores por categoria salvos.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const weights = categoryRows.filter((r) => r.weight_kg != null);
+  const totalWeight = weights.reduce((a, r) => a + (r.weight_kg ?? 0), 0);
+  const revs = categoryRows
     .map((r) => revenue(r.weight_kg, r.price_per_kg))
     .filter((v): v is number => v != null);
+  const totalRevenue = revs.reduce((a, b) => a + b, 0);
   const c = citizens.data ?? [];
   const active = c.filter((x) => (x.discard_count ?? 0) > 0).length;
+
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Kpi
           icon={Banknote}
           label="Valor arrecadado"
-          value={revs.length ? brl(revs.reduce((a, b) => a + b, 0)) : "—"}
-          hint={revs.length ? undefined : "Sem pesagem e preço configurados"}
+          value={revs.length ? brl(totalRevenue) : "—"}
+          hint={revs.length ? "Soma do peso × preço/kg por categoria" : "Defina peso e preço abaixo"}
           tone="lime"
         />
         <Kpi
           icon={Scale}
           label="Peso total"
-          value={
-            weights.length
-              ? `${num(
-                  weights.reduce((a, r) => a + (r.weight_kg ?? 0), 0),
-                  1,
-                )} kg`
-              : "—"
-          }
-          hint={weights.length ? undefined : "Sem pesagem registrada"}
+          value={weights.length ? `${num(totalWeight, 2)} kg` : "—"}
+          hint={weights.length ? "Soma dos pesos definidos" : "Defina o peso por categoria abaixo"}
           tone="green"
         />
         <Kpi
@@ -482,7 +625,18 @@ function Finance() {
           tone="orange"
         />
       </div>
-      <Destinations rows={s} />
+      <Destinations
+        rows={categoryRows}
+        totalWeight={totalWeight}
+        totalRevenue={totalRevenue}
+        hasWeight={weights.length > 0}
+        hasRevenue={revs.length > 0}
+        saving={saving}
+        onChangeField={updateField}
+        onEstimate={estimateFromDiscards}
+        onReset={resetOverrides}
+        onSave={() => void saveFinanceValues()}
+      />
     </div>
   );
 }
@@ -676,13 +830,16 @@ function Telemetry({ isAdmin }: { isAdmin: boolean }) {
   const settings = useSettings();
   const threshold = settings.data?.alert_threshold ?? DEFAULT_ALERT_THRESHOLD;
   const [t, setT] = useState<string>("");
+  const [filter, setFilter] = useState<"todas" | OccupancyLevel>("todas");
   const latest = useLatest();
   const stations = useQuery({
     queryKey: ["stations"],
+    refetchInterval: 30000,
     queryFn: async () => (await supabase.from("stations").select("*").order("name")).data ?? [],
   });
   const history = useQuery({
     queryKey: ["telemetry-history"],
+    refetchInterval: 30000,
     queryFn: async () =>
       (
         await supabase
@@ -692,8 +849,69 @@ function Telemetry({ isAdmin }: { isAdmin: boolean }) {
           .limit(100)
       ).data ?? [],
   });
-  const nameOf = (id: string | null) => stations.data?.find((s) => s.id === id)?.name ?? "—";
-  const alerts = (latest.data ?? []).filter((r) => isAlert(r.fill_percent ?? 0, threshold));
+
+  const stationsList = stations.data ?? [];
+  const latestList = latest.data ?? [];
+  const nameOf = (id: string | null) => stationsList.find((s) => s.id === id)?.name ?? "Estação";
+
+  // Build unified bin monitoring list integrated with registered stations and real sensor readings.
+  // When a station/compartment has no physical sensor reading yet, it stays ready with "sem_leitura".
+  const binSnapshots = useMemo(() => {
+    const items: Array<{
+      key: string;
+      stationId: string;
+      stationName: string;
+      stationStatus: string;
+      compartment: Destination;
+      fillPercent: number | null;
+      recordedAt: string | null;
+      level: OccupancyLevel;
+    }> = [];
+
+    for (const st of stationsList) {
+      for (const comp of DESTINATIONS) {
+        const reading = latestList.find(
+          (r) => r.station_id === st.id && r.compartment === comp,
+        );
+        const fill = reading?.fill_percent ?? null;
+        items.push({
+          key: `${st.id}-${comp}`,
+          stationId: st.id,
+          stationName: st.name,
+          stationStatus: st.status,
+          compartment: comp,
+          fillPercent: fill,
+          recordedAt: reading?.recorded_at ?? null,
+          level: occupancyLevel(fill, threshold),
+        });
+      }
+    }
+
+    // Sort priority collection first, then threshold reached, approaching, normal, no sensor
+    const rank: Record<OccupancyLevel, number> = {
+      prioritaria: 0,
+      atingido: 1,
+      proximo: 2,
+      normal: 3,
+      sem_leitura: 4,
+    };
+    return items.sort((a, b) => {
+      const rDiff = rank[a.level] - rank[b.level];
+      if (rDiff !== 0) return rDiff;
+      return (b.fillPercent ?? -1) - (a.fillPercent ?? -1);
+    });
+  }, [stationsList, latestList, threshold]);
+
+  const priorityBins = binSnapshots.filter((b) => b.level === "prioritaria");
+  const reachedBins = binSnapshots.filter((b) => b.level === "atingido");
+  const approachingBins = binSnapshots.filter((b) => b.level === "proximo");
+  const collectionAlerts = binSnapshots.filter(
+    (b) => b.level === "prioritaria" || b.level === "atingido",
+  );
+  const stationsWithSensors = new Set(latestList.map((r) => r.station_id).filter(Boolean)).size;
+  const visibleBins =
+    filter === "todas" ? binSnapshots : binSnapshots.filter((b) => b.level === filter);
+
   async function saveT() {
     const v = Number(t);
     if (!Number.isInteger(v) || v < 1 || v > 100)
@@ -705,53 +923,229 @@ function Telemetry({ isAdmin }: { isAdmin: boolean }) {
     if (error) toast.error(error.message);
     else {
       toast.success("Limite atualizado.");
-      qc.invalidateQueries({ queryKey: ["settings"] });
+      void qc.invalidateQueries({ queryKey: ["settings"] });
     }
   }
+
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
-      <Panel
-        title={`Alertas de ocupação · limite ${threshold}%`}
-        icon={AlertTriangle}
-        tone="warning"
-        action={
-          isAdmin ? (
-            <div className="flex gap-1">
-              <Input
-                className="h-8 w-16"
-                placeholder={String(threshold)}
-                value={t}
-                onChange={(e) => setT(e.target.value)}
-              />
-              <Button size="sm" variant="outline" onClick={saveT}>
-                Salvar
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <Kpi
+          icon={Truck}
+          label="Coleta prioritária (≥ 90%)"
+          value={num(priorityBins.length)}
+          hint={
+            priorityBins.length
+              ? "Risco de transbordamento · enviar caminhão já"
+              : "Nenhuma lixeira em nível crítico"
+          }
+          tone="orange"
+        />
+        <Kpi
+          icon={AlertTriangle}
+          label={`Limite atingido (≥ ${threshold}%)`}
+          value={num(collectionAlerts.length)}
+          hint={
+            collectionAlerts.length
+              ? "Solicitar caminhão de coleta para estas estações"
+              : "Todas abaixo do limite de coleta"
+          }
+          tone="lime"
+        />
+        <Kpi
+          icon={Gauge}
+          label={`Próximas do limite (${Math.max(0, threshold - 15)}%–${threshold - 1}%)`}
+          value={num(approachingBins.length)}
+          hint="Monitoramento preventivo"
+          tone="tech"
+        />
+        <Kpi
+          icon={RadioTower}
+          label="Estações com sensores"
+          value={`${stationsWithSensors}/${stationsList.length}`}
+          hint="Atualização automática a cada 30s"
+          tone="green"
+        />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Panel
+          title={`Alertas automáticos de coleta · limite ${threshold}%`}
+          icon={Truck}
+          tone="warning"
+          action={
+            isAdmin ? (
+              <div className="flex gap-1">
+                <Input
+                  className="h-8 w-16"
+                  placeholder={String(threshold)}
+                  value={t}
+                  onChange={(e) => setT(e.target.value)}
+                />
+                <Button size="sm" variant="outline" onClick={saveT}>
+                  Salvar
+                </Button>
+              </div>
+            ) : undefined
+          }
+        >
+          {!collectionAlerts.length ? (
+            <Empty>
+              Nenhum alerta ativo. Quando uma lixeira atingir {threshold}% via sensor, o alerta de
+              solicitação de caminhão aparecerá aqui automaticamente.
+            </Empty>
+          ) : (
+            <div className="space-y-2">
+              {collectionAlerts.map((a) => {
+                const isPriority = a.level === "prioritaria";
+                return (
+                  <div
+                    key={a.key}
+                    className={`rounded-lg border p-3 text-sm ${
+                      isPriority
+                        ? "border-destructive/40 bg-destructive/10 text-destructive"
+                        : "border-warning/40 bg-warning-soft text-warning-foreground"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 font-bold">
+                        <AlertTriangle className="size-4 shrink-0" />
+                        {a.stationName}
+                      </span>
+                      <Badge variant={isPriority ? "destructive" : "warning"}>
+                        {isPriority ? "Coleta prioritária" : "Solicitar caminhão"}
+                      </Badge>
+                    </div>
+                    <div className="mt-1 text-xs opacity-90">
+                      {DESTINATION_LABEL[a.compartment]} · Ocupação em{" "}
+                      <strong>{num(a.fillPercent ?? 0)}%</strong> (limite {threshold}%)
+                    </div>
+                    <div className="mt-1.5 flex items-center gap-1 text-xs font-semibold">
+                      <Truck className="size-3.5 shrink-0" />
+                      Necessário solicitar caminhão de coleta para esta estação.
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <div className="mt-3 rounded-lg border border-dashed bg-muted/30 p-2.5 text-[11px] text-muted-foreground">
+            <strong>Integração de sensores físicos:</strong> envie leituras JSON para{" "}
+            <code>POST /api/public/telemetry</code> com <code>station_id</code>,{" "}
+            <code>compartment</code> e <code>fill_percent</code> (0–100) usando o token de
+            telemetria.
+          </div>
+        </Panel>
+
+        <Panel
+          title="Monitoramento automático das lixeiras por estação"
+          icon={RadioTower}
+          tone="tech"
+          className="lg:col-span-2"
+        >
+          <div className="mb-3 flex flex-wrap gap-1.5">
+            {(
+              [
+                ["todas", `Todas (${binSnapshots.length})`],
+                ["prioritaria", `Coleta prioritária (${priorityBins.length})`],
+                ["atingido", `Limite atingido (${reachedBins.length})`],
+                ["proximo", `Próximas do limite (${approachingBins.length})`],
+                [
+                  "sem_leitura",
+                  `Aguardando sensor (${binSnapshots.filter((b) => b.level === "sem_leitura").length})`,
+                ],
+              ] as const
+            ).map(([key, label]) => (
+              <Button
+                key={key}
+                type="button"
+                size="sm"
+                variant={filter === key ? "default" : "outline"}
+                className="h-7 px-2.5 text-xs"
+                onClick={() => setFilter(key)}
+              >
+                {label}
               </Button>
-            </div>
-          ) : undefined
-        }
-      >
-        {!alerts.length ? (
-          <Empty>Nenhum alerta. Alertas surgem apenas com leituras reais dos sensores.</Empty>
-        ) : (
-          alerts.map((a) => (
-            <div
-              key={a.id}
-              className="mb-2 flex items-center gap-2 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm text-warning-foreground"
-            >
-              <AlertTriangle className="size-4 shrink-0" />
-              <span className="font-semibold">{nameOf(a.station_id)}</span> ·{" "}
-              {DESTINATION_LABEL[a.compartment as Destination]} · {num(a.fill_percent ?? 0)}%
-            </div>
-          ))
-        )}
-        <p className="mt-3 text-[11px] text-muted-foreground">
-          Sensores enviam leituras para <code>/api/public/telemetry</code> com o token de
-          telemetria.
-        </p>
-      </Panel>
-      <Panel title="Histórico de telemetria" icon={Activity} tone="tech" className="lg:col-span-2">
+            ))}
+          </div>
+
+          {!visibleBins.length ? (
+            <Empty>Nenhuma lixeira encontrada para este filtro.</Empty>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Estação</TableHead>
+                  <TableHead>Lixeira / Compartimento</TableHead>
+                  <TableHead className="w-40">Ocupação</TableHead>
+                  <TableHead>Status de coleta</TableHead>
+                  <TableHead>Última leitura</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {visibleBins.map((b) => {
+                  const pct = b.fillPercent ?? 0;
+                  const barColor =
+                    b.level === "prioritaria"
+                      ? "bg-destructive"
+                      : b.level === "atingido"
+                        ? "bg-warning"
+                        : b.level === "proximo"
+                          ? "bg-tech"
+                          : "bg-primary";
+                  return (
+                    <TableRow key={b.key}>
+                      <TableCell className="font-semibold text-forest">{b.stationName}</TableCell>
+                      <TableCell>{DESTINATION_LABEL[b.compartment]}</TableCell>
+                      <TableCell>
+                        {b.fillPercent != null ? (
+                          <div className="flex items-center gap-2">
+                            <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                              <div
+                                className={`h-full rounded-full transition-all ${barColor}`}
+                                style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+                              />
+                            </div>
+                            <span className="w-10 text-right text-xs font-bold tabular-nums">
+                              {num(pct)}%
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">Sem leitura</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {b.level === "prioritaria" ? (
+                          <Badge variant="destructive">Coleta prioritária</Badge>
+                        ) : b.level === "atingido" ? (
+                          <Badge variant="warning">Solicitar caminhão</Badge>
+                        ) : b.level === "proximo" ? (
+                          <Badge variant="secondary">{OCCUPANCY_LABEL[b.level]}</Badge>
+                        ) : b.level === "normal" ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-primary">
+                            <CheckCircle2 className="size-3.5" /> Normal
+                          </span>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">
+                            Aguardando sensor físico
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {b.recordedAt ? dateTime(b.recordedAt) : "—"}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </Panel>
+      </div>
+
+      <Panel title="Histórico recente de leituras dos sensores" icon={Activity} tone="green">
         {!history.data?.length ? (
-          <Empty>Nenhuma leitura recebida dos sensores.</Empty>
+          <Empty>Nenhuma leitura recebida dos sensores físicos até o momento.</Empty>
         ) : (
           <Table>
             <TableHeader>
@@ -811,7 +1205,29 @@ function SeedDataButton() {
   );
 }
 
-function Destinations({ rows }: { rows: any[] }) {
+function Destinations({
+  rows,
+  totalWeight,
+  totalRevenue,
+  hasWeight,
+  hasRevenue,
+  saving,
+  onChangeField,
+  onEstimate,
+  onReset,
+  onSave,
+}: {
+  rows: CategoryFinanceRow[];
+  totalWeight: number;
+  totalRevenue: number;
+  hasWeight: boolean;
+  hasRevenue: boolean;
+  saving: boolean;
+  onChangeField: (category: string, field: "weight" | "price", value: string) => void;
+  onEstimate: () => void;
+  onReset: () => void;
+  onSave: () => void;
+}) {
   const destCounts = useQuery({
     queryKey: ["discards", "destination-counts"],
     queryFn: async () => {
@@ -848,18 +1264,31 @@ function Destinations({ rows }: { rows: any[] }) {
         ))}
       </Panel>
       <Panel
-        title="Receita por material"
+        title="Receita e peso por categoria"
         icon={CircleDollarSign}
         tone="green"
         className="lg:col-span-2"
+        action={
+          <div className="flex flex-wrap gap-1.5">
+            <Button type="button" size="sm" variant="outline" onClick={onEstimate}>
+              <Sparkles /> Estimar pelos descartes
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={onReset}>
+              <RotateCcw /> Restaurar
+            </Button>
+            <Button type="button" size="sm" disabled={saving} onClick={onSave}>
+              {saving ? <Loader2 className="animate-spin" /> : <Save />} Salvar
+            </Button>
+          </div>
+        }
       >
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Categoria</TableHead>
-              <TableHead className="text-right">Peso</TableHead>
-              <TableHead className="text-right">Preço/kg</TableHead>
-              <TableHead className="text-right">Valor</TableHead>
+              <TableHead className="w-32 text-right">Peso (kg)</TableHead>
+              <TableHead className="w-32 text-right">Preço/kg (R$)</TableHead>
+              <TableHead className="text-right">Valor arrecadado</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -867,20 +1296,64 @@ function Destinations({ rows }: { rows: any[] }) {
               const v = revenue(r.weight_kg, r.price_per_kg);
               return (
                 <TableRow key={r.category}>
-                  <TableCell>{categoryLabel(r.category)}</TableCell>
-                  <TableCell className="text-right">
-                    {r.weight_kg != null ? `${num(r.weight_kg, 2)} kg` : "—"}
+                  <TableCell>
+                    <div className="font-semibold text-forest">{categoryLabel(r.category)}</div>
+                    <div className="text-[11px] text-muted-foreground">
+                      {num(r.discard_count)} descarte(s)
+                    </div>
                   </TableCell>
                   <TableCell className="text-right">
-                    {r.price_per_kg != null ? brl(r.price_per_kg) : "—"}
+                    <Input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      inputMode="decimal"
+                      placeholder="0,00"
+                      aria-label={`Peso em kg para ${categoryLabel(r.category)}`}
+                      className="ml-auto h-8 w-28 text-right tabular-nums"
+                      value={r.weightInput}
+                      onChange={(e) => onChangeField(r.category, "weight", e.target.value)}
+                    />
                   </TableCell>
-                  <TableCell className="text-right">{v != null ? brl(v) : "—"}</TableCell>
+                  <TableCell className="text-right">
+                    <Input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      inputMode="decimal"
+                      placeholder="0,00"
+                      aria-label={`Preço por kg para ${categoryLabel(r.category)}`}
+                      className="ml-auto h-8 w-28 text-right tabular-nums"
+                      value={r.priceInput}
+                      onChange={(e) => onChangeField(r.category, "price", e.target.value)}
+                    />
+                  </TableCell>
+                  <TableCell className="text-right font-bold tabular-nums">
+                    {v != null ? brl(v) : "—"}
+                  </TableCell>
                 </TableRow>
               );
             })}
+            <TableRow className="bg-muted/40 font-bold">
+              <TableCell className="text-forest">Total</TableCell>
+              <TableCell className="text-right tabular-nums">
+                {hasWeight ? `${num(totalWeight, 2)} kg` : "—"}
+              </TableCell>
+              <TableCell className="text-right text-xs font-normal text-muted-foreground">
+                —
+              </TableCell>
+              <TableCell className="text-right text-forest tabular-nums">
+                {hasRevenue ? brl(totalRevenue) : "—"}
+              </TableCell>
+            </TableRow>
           </TableBody>
         </Table>
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          Defina o peso (kg) e o valor por kg de cada categoria para acompanhar o peso total e o
+          valor arrecadado em tempo real.
+        </p>
       </Panel>
     </div>
   );
 }
+

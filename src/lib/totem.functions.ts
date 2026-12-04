@@ -6,7 +6,7 @@ import {
   DEFAULT_POINTS_BY_CATEGORY,
   DEFAULT_PRICE_PER_KG_BY_CATEGORY,
   DEFAULT_WEIGHT_KG_BY_CATEGORY,
-  type Category,
+  type Category,	
 } from "@/lib/ecostation";
 
 export type TotemCitizen = {
@@ -340,8 +340,10 @@ export const confirmTotemDiscard = createServerFn({ method: "POST" })
     }
 
     const catKey = data.category as Category;
-    const resolvedDest =
+    const rawDest =
       rule?.destination ?? DEFAULT_DESTINATION_BY_CATEGORY[catKey] ?? "seco";
+    const resolvedDest =
+      catKey === "outros" && rawDest === "bloqueado" ? "nao_reciclavel" : rawDest;
     const resolvedPts =
       rule?.points != null ? Number(rule.points) : (DEFAULT_POINTS_BY_CATEGORY[catKey] ?? 10);
     const awardedPoints = resolvedDest === "nao_reciclavel" ? 0 : resolvedPts;
@@ -489,3 +491,4 @@ export const registerCitizenAccount = createServerFn({ method: "POST" })
     }
     return { ok: true, userId: created.user.id };
   });
+

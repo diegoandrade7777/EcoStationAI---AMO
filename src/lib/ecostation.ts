@@ -26,7 +26,7 @@ export const DESTINATIONS = [
 ] as const;
 export type Destination = (typeof DESTINATIONS)[number];
 export const DESTINATION_LABEL: Record<Destination, string> = {
-  seco: "Material reciclável limpo",
+  seco: "Material reciclável", 
   lava_seca: "Hub Lava & Seca",
   bloqueado: "Orgânico",
   nao_reciclavel: "Material Não reciclável",
@@ -41,6 +41,25 @@ export const DEFAULT_DESTINATION_BY_CATEGORY: Record<Category, Destination> = {
   reciclavel_sujo: "lava_seca",
   organico: "bloqueado",
   outros: "nao_reciclavel",
+};
+export const DEFAULT_WEIGHT_KG_BY_CATEGORY: Record<Category, number> = {
+  plastico: 0.045,
+  metal: 0.015,
+  papel: 0.12,
+  vidro: 0.35,
+  reciclavel_sujo: 0.08,
+  organico: 0.15,
+  outros: 0.1,
+};
+
+export const DEFAULT_PRICE_PER_KG_BY_CATEGORY: Record<Category, number> = {
+  plastico: 3.2,
+  metal: 7.5,
+  papel: 0.9,
+  vidro: 0.45,
+  reciclavel_sujo: 1.8,
+  organico: 0.25,
+  outros: 0,
 };
 
 export const DEFAULT_POINTS_BY_CATEGORY: Record<Category, number> = {

@@ -123,6 +123,31 @@ export function maskRa(ra: string): string {
 export function isAlert(fillPercent: number, threshold: number): boolean {
   return fillPercent >= threshold;
 }
+/** Occupancy level >= this percent requires priority collection to prevent overflow. */
+export const PRIORITY_OCCUPANCY_PERCENT = 90;
+/** Bins within this many percentage points below the threshold are flagged as approaching the limit. */
+export const APPROACHING_OFFSET_PERCENT = 15;
+
+export type OccupancyLevel = "prioritaria" | "atingido" | "proximo" | "normal" | "sem_leitura";
+
+export function occupancyLevel(
+  fillPercent: number | null | undefined,
+  threshold = DEFAULT_ALERT_THRESHOLD,
+): OccupancyLevel {
+  if (fillPercent == null || !Number.isFinite(fillPercent)) return "sem_leitura";
+  if (fillPercent >= PRIORITY_OCCUPANCY_PERCENT) return "prioritaria";
+  if (fillPercent >= threshold) return "atingido";
+  if (fillPercent >= Math.max(0, threshold - APPROACHING_OFFSET_PERCENT)) return "proximo";
+  return "normal";
+}
+
+export const OCCUPANCY_LABEL: Record<OccupancyLevel, string> = {
+  prioritaria: "Coleta prioritária",
+  atingido: "Limite atingido",
+  proximo: "Próxima do limite",
+  normal: "Normal",
+  sem_leitura: "Sem sensor",
+};
 
 export function isStationOnline(lastSeen: string | null, now = Date.now()): boolean {
   if (!lastSeen) return false;
@@ -267,3 +292,4 @@ export function validCoords(lat: number | null, lng: number | null): boolean {
 
 export const dateOnly = (iso: string | null) =>
   iso ? new Date(iso.length === 10 ? iso + "T12:00:00" : iso).toLocaleDateString("pt-BR") : "—";
+
